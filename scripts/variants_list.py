@@ -67,4 +67,5 @@ def main():
         print('%d lines written to %s' % (len(lines), out))
 
 
-main()
+if __name__ == "__main__":
+    main()
