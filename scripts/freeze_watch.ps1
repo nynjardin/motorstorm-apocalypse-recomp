@@ -34,9 +34,20 @@ while (((Get-Date) - $t0).TotalSeconds -lt $MaxSeconds) {
         $reported = $t
         $dir = Join-Path $OutDir (Get-Date -Format 'HHmmss')
         New-Item -ItemType Directory -Force $dir | Out-Null
-        & $py (Join-Path $PSScriptRoot 'host_stacks.py') --samples 15 --depth 14 2>&1 | Out-File (Join-Path $dir 'stacks.txt') -Encoding utf8
+        # The instance that froze (the first one with a window), its OWN link map (the exe's, beside it: a 1.06 or an A/B exe is not the
+        # disc build whose map host_stacks.py takes by default: wrong symbols), and the most recently written port log (run106.log for 1.06).
+        $pr = Get-Process MotorStormApocalypse -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+        $mapArgs = @()
+        if ($pr) {
+            $env:MS_PID = "$($pr.Id)"
+            $mapf = [IO.Path]::ChangeExtension($pr.Path, '.map')
+            if (Test-Path -LiteralPath $mapf) { $mapArgs = @('--map', $mapf) }
+        }
+        & $py (Join-Path $PSScriptRoot 'host_stacks.py') --samples 15 --depth 14 @mapArgs 2>&1 | Out-File (Join-Path $dir 'stacks.txt') -Encoding utf8
         & $py (Join-Path $PSScriptRoot 'host_locks.py') 2>&1 | Out-File (Join-Path $dir 'locks.txt') -Encoding utf8
-        Copy-Item (Join-Path $port 'run.log') (Join-Path $dir 'run.log') -ErrorAction SilentlyContinue
+        Remove-Item Env:MS_PID -ErrorAction SilentlyContinue
+        $newest = Get-ChildItem (Join-Path $port 'run*.log') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($newest) { Copy-Item $newest.FullName (Join-Path $dir 'run.log') -ErrorAction SilentlyContinue }
         Write-Output ("FROZEN {0} title='{1}' -> {2}" -f (Get-Date -Format 'HH:mm:ss'), $t, $dir)
         if ($Once) { break }
     }
