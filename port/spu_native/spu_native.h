@@ -77,6 +77,63 @@ static inline u128 nk_u(__m128i v) { u128 r; memcpy(&r, &v, 16); return r; }
 static inline __m128i nk_x(u128 v) { __m128i r; memcpy(&r, &v, 16); return r; }
 
 /* ===================================================================================================================
+ * Fused regions (scripts/spu_fuse.py, kind 'fuse' of scripts/patch_spu_native.py): a hot lifted function (all the fragments reachable
+ * from it by SPU_DIRECT) rewritten as ONE C function with the registers in locals, the same operations in the same order. Nothing to
+ * write by hand here, only this wrapper:
+ *   mode 1: the fused function (the lifted one when an event is pending at entry: the fused one takes no interrupt between fragments)
+ *   mode 2: compare: run the fused function on a COPY of the context (registers and the whole LS), the lifted one for real, then
+ *           compare every register, the whole LS, pc and the trampoline target: "[spu-native] MISMATCH fuse <name>" on any difference
+ *           (the first PORT_SPU_FUSE_CMP calls, default 20000; then the lifted function alone).
+ * =================================================================================================================== */
+typedef void (*nkf_fn)(spu_context*);
+typedef struct { unsigned calls, fused, events, cmp_ok, cmp_bad; } nkf_stats;
+typedef struct { spu_context* copy; uint8_t* ls; } nkf_scratch;
+static _Thread_local nkf_scratch nkf_sc;
+
+static int nkf_cmp_limit_v = -1;
+static inline int nkf_cmp_limit(void)
+{
+    if (nkf_cmp_limit_v < 0) { const char* e = getenv("PORT_SPU_FUSE_CMP"); nkf_cmp_limit_v = e ? atoi(e) : 20000; }
+    return nkf_cmp_limit_v;
+}
+
+static int nkf_on_v = -1;
+static __attribute__((noinline)) void nkf_run(spu_context* ctx, nkf_fn lifted, nkf_fn fused, nkf_stats* st, const char* name)
+{
+    const int mode = nk_mode();
+    if (__builtin_expect(nkf_on_v < 0, 0)) { const char* e = getenv("PORT_SPU_FUSE"); nkf_on_v = (e && e[0] == '0') ? 0 : 1; }   /* PORT_SPU_FUSE=0: the fused kernels off, the hand-written ones stay */
+    if (!nkf_on_v) { lifted(ctx); return; }
+    if (__builtin_expect(ctx->int_enable && (ctx->event_status & ctx->event_mask), 0)) {   /* an event is pending: the lifted fragments take it */
+        NK_ADD(st->events, 1);
+        lifted(ctx);
+        return;
+    }
+    if (mode == 1) { fused(ctx); return; }
+    const unsigned n = NK_ADD(st->calls, 1) + 1;
+    if ((int)n > nkf_cmp_limit()) { lifted(ctx); return; }
+    if (!nkf_sc.copy) { nkf_sc.copy = (spu_context*)malloc(sizeof(spu_context)); nkf_sc.ls = (uint8_t*)malloc(SPU_LS_SIZE); }
+    spu_context* S = nkf_sc.copy;
+    memcpy(S, ctx, sizeof(spu_context));
+    if (ctx->ls == ctx->ls_store) S->ls = S->ls_store; else { memcpy(nkf_sc.ls, ctx->ls, SPU_LS_SIZE); S->ls = nkf_sc.ls; }
+    void (*const tramp0)(spu_context*) = g_spu_trampoline_fn;
+    fused(S);
+    void (*const tramp_f)(spu_context*) = g_spu_trampoline_fn;
+    g_spu_trampoline_fn = tramp0;
+    lifted(ctx);
+    int bad = 0;
+    if (g_spu_trampoline_fn != tramp_f || ctx->pc != S->pc) bad = 1;
+    for (int r = 0; r < 128 && !bad; r++) if (memcmp(&ctx->gpr[r], &S->gpr[r], 16) != 0) { bad = 1; fprintf(stderr, "[spu-native] MISMATCH fuse %s: r%d\n", name, r); }
+    if (!bad && memcmp(ctx->ls, S->ls, SPU_LS_SIZE) != 0) {
+        bad = 1;
+        for (uint32_t i = 0; i < SPU_LS_SIZE; i++) if (ctx->ls[i] != S->ls[i]) { fprintf(stderr, "[spu-native] MISMATCH fuse %s: LS %05X lifted %02X fused %02X\n", name, i, ctx->ls[i], S->ls[i]); break; }
+    }
+    if (bad) { if (NK_ADD(st->cmp_bad, 1) < 8) fprintf(stderr, "[spu-native] MISMATCH fuse %s (call %u)\n", name, n); }
+    else NK_ADD(st->cmp_ok, 1);
+    if (n == (unsigned)nkf_cmp_limit() || (n & 0xFFFFu) == 0)
+        fprintf(stderr, "[spu-native] fuse %s: compare ok %u BAD %u of %u calls (events %u)\n", name, st->cmp_ok, st->cmp_bad, n, st->events);
+}
+
+/* ===================================================================================================================
  * pvs_cull: pvsjob (image 221, jobmod_3a4efdc828fc_e3E50) function 0x7BD8, the module's hot loop (31 % of its time).
  *
  *   r3 = plane (x, y, z, w) at LS r3;  r4 = n;  r5 = base of a table of 16-byte bounding spheres (x, y, z, radius);

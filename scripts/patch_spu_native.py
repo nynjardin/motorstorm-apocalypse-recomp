@@ -17,13 +17,23 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import spu_fuse                                    # scripts/spu_fuse.py: the 'fuse' kernels
+
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'port', 'spu')
 INC = '#include "../../spu_native/spu_native.h" /* spu native (scripts/patch_spu_native.py) */\n'
 INC_AFTER = '#include "../../runtime/spu/spu_helpers.h"\n'
 
-# (module directory glob, function address, kernel name)
+# (module directory glob, function address, kernel name, kind)
+#   kind 'native': a hand-written kernel, nk_<name>_begin/_end in spu_native.h
+#   kind 'fuse'  : the fragments reachable from the function by SPU_DIRECT fused into one C function by scripts/spu_fuse.py (generated
+#                  here, nothing to write); PORT_SPU_NATIVE=2 compares it with the lifted code (registers + whole LS)
 KERNELS = [
-    ('jobmod_3a4efdc828fc_e*', '00007BD8', 'pvs_cull'),   # pvsjob 1.06 (image 221): plane test of the culling pass
+    ('jobmod_3a4efdc828fc_e*', '00007BD8', 'pvs_cull', 'native'),   # pvsjob 1.06 (image 221): plane test of the culling pass
+    ('jobmod_3a4efdc828fc_e*', '0000A4C0', 'pvs_pass', 'fuse'),     # pvsjob: the culling pass over a list of objects (planes x 8 corners)
+    ('jobmod_3a4efdc828fc_e*', '00007D70', 'pvs_part', 'fuse'),     # pvsjob: partition by key (clean ABI, 57 lines)
+    ('jobmod_3a4efdc828fc_e*', '0000ADD0', 'pvs_add0', 'fuse'),     # pvsjob: loop of 71 lines (2 fragments)
+    ('jobmod_176fe5a90d56_e*', '0000AAA0', 'rj_aaa0', 'fuse'),      # renderablejob: one of the flat profile's top functions (~1 ms of lane)
 ]
 
 
@@ -45,18 +55,33 @@ def wrapper(fname, kname):
             '}\n') % {'f': fname, 'k': kname}
 
 
-def patch(text, addr, kname, undo):
+def fuse_wrapper(fname, kname, fused_code):
+    """The generated fused function + the wrapper, between a begin and an end marker (removed whole by --undo)."""
+    return ('/* spu fused begin: %(k)s */\n' + fused_code +
+            'static nkf_stats nkf_st_%(k)s;\n'
+            'void %(f)s(spu_context* ctx) {\n'
+            '        if (__builtin_expect(nk_mode() != 0, 0)) { nkf_run(ctx, %(f)s_lifted, %(f)s_fused, &nkf_st_%(k)s, "%(k)s"); return; }\n'
+            '        %(f)s_lifted(ctx);\n'
+            '}\n'
+            '/* spu fused end: %(k)s */\n') % {'f': fname, 'k': kname}
+
+
+def patch(text, addr, kname, undo, kind='native'):
     m = re.search(r'^(static )?void (\w+_spu_func_%s)(_lifted)?\(spu_context\* ctx\) \{\n' % addr, text, re.M)
     if not m:
         return None, 'function 0x%s not found' % addr
     fname = m.group(2)
-    mk = marker(kname)
+    mk = marker(kname) if kind == 'native' else '/* spu fused begin: %s */' % kname
     wrapped = mk in text
     if undo:
         if not wrapped:
             return text, 'not patched'
         i = text.find(mk)
-        j = text.find('\n}\n', i) + 3          # end of the wrapper
+        if kind == 'native':
+            j = text.find('\n}\n', i) + 3          # end of the wrapper
+        else:
+            e = '/* spu fused end: %s */\n' % kname
+            j = text.find(e, i) + len(e)
         text = text[:i] + text[j:]
         text = text.replace('static void %s_lifted(spu_context* ctx) {\n' % fname, 'void %s(spu_context* ctx) {\n' % fname, 1)
         return text, 'undone'
@@ -66,31 +91,44 @@ def patch(text, addr, kname, undo):
     if end < 3:
         return None, 'end of function 0x%s not found' % addr
     head = 'static void %s_lifted(spu_context* ctx) {\n' % fname
-    return text[:m.start()] + head + text[m.end():end] + wrapper(fname, kname) + text[end:], 'patched'
+    if kind == 'native':
+        extra = wrapper(fname, kname)
+    else:
+        code = spu_fuse.fuse(spu_fuse.parse_text(text), addr, fname + '_fused')[0]
+        extra = fuse_wrapper(fname, kname, code)
+    return text[:m.start()] + head + text[m.end():end] + extra + text[end:], 'patched'
 
 
 def main():
     undo = '--undo' in sys.argv
     dry = '--dry-run' in sys.argv
-    for pat, addr, kname in KERNELS:
+    files = {}                                     # every kernel of a module in ONE pass (the include goes with the last --undo only)
+    for pat, addr, kname, kind in KERNELS:
         for path in sorted(glob.glob(os.path.join(ROOT, pat, 'spu_recomp.c'))):
-            with open(path, 'r', encoding='latin-1', newline='') as f:
-                text = f.read()
-            new, what = patch(text, addr, kname, undo)
-            if new is None:
-                print('%s: %s' % (path, what))
+            files.setdefault(path, []).append((addr, kname, kind))
+    for path, ks in files.items():
+        with open(path, 'r', encoding='latin-1', newline='') as f:
+            text = f.read()
+        new, ok = text, True
+        for addr, kname, kind in ks:
+            new2, what = patch(new, addr, kname, undo, kind)
+            print('%s [%s]: %s' % (path, kname, what))
+            if new2 is None:
+                ok = False
+                break
+            new = new2
+        if not ok:
+            continue
+        if undo:
+            new = new.replace(INC, '')
+        elif INC not in new:
+            if INC_AFTER not in new:
+                print('%s: include anchor not found' % path)
                 continue
-            if undo:
-                new = new.replace(INC, '')
-            elif INC not in new:
-                if INC_AFTER not in new:
-                    print('%s: include anchor not found' % path)
-                    continue
-                new = new.replace(INC_AFTER, INC_AFTER + INC, 1)
-            print('%s%s: %s' % ('would write ' if dry and new != text else '', path, what))
-            if new != text and not dry:
-                with open(path, 'w', encoding='latin-1', newline='') as f:
-                    f.write(new)
+            new = new.replace(INC_AFTER, INC_AFTER + INC, 1)
+        if new != text and not dry:
+            with open(path, 'w', encoding='latin-1', newline='') as f:
+                f.write(new)
 
 
 if __name__ == '__main__':

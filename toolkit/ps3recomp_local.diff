@@ -274,9 +274,18 @@ index c32d7676..79c487e3 100644
              } else {
                  bytes = ADEC_PCM_BYTES;
 diff --git a/libs/codec/cellVdec.c b/libs/codec/cellVdec.c
-index 7e222c92..af208fb3 100644
+index 7e222c92..01470b5f 100644
 --- a/libs/codec/cellVdec.c
 +++ b/libs/codec/cellVdec.c
+@@ -65,7 +65,7 @@ typedef struct {
+     u32 cbArg;          /* guest EA handed back to it     */
+     int seqStarted;
+     CellVdecPicItem lastPic;
+-    int hasPic;
++    int hasPic;         /* pictures waiting (non-FFmpeg path): a count, see cellVdecDecodeAu */
+     u32 auCount;        /* total AUs decoded */
+     u16 width;          /* configured resolution (0 = use default) */
+     u16 height;
 @@ -83,6 +83,7 @@ typedef struct {
  } VdecSlot;
  
@@ -496,15 +505,50 @@ index 7e222c92..af208fb3 100644
  
      /* Step 2: Generate a dummy PICOUT callback.
       * Without FFmpeg, we can't actually decode video. But games expect the
-@@ -465,7 +606,7 @@ s32 cellVdecDecodeAu(CellVdecHandle handle, s32 mode, const CellVdecAuInfo* auIn
+@@ -463,9 +604,15 @@ s32 cellVdecDecodeAu(CellVdecHandle handle, s32 mode, const CellVdecAuInfo* auIn
+     v->lastPic.picFmt    = CELL_VDEC_PIC_FMT_YUV420P;
+     v->lastPic.width     = v->width ? v->width : 1280;
      v->lastPic.height    = v->height ? v->height : 720;
-     v->hasPic = 1;
+-    v->hasPic = 1;
++    /* Local patch #85: a COUNT of pictures waiting, not a flag. Every DecodeAu posts one PICOUT and every PICOUT handler takes one
++     * picture; with the callbacks asynchronous (patch #72) a callback thread that lags (a loaded host, or a title that holds it in
++     * a full message queue) sees several AUs decoded before its first GetPicture, and with a flag the second PICOUT found nothing:
++     * GetPicture answered EMPTY (0x80610104). MotorStorm's PICOUT handler then returned WITHOUT releasing its message-queue mutex
++     * (it took it just before: func_009D8FC0 -> 0x9D9224), and the movie player's other threads waited on that mutex for 60 s to
++     * 3 min at launch (reproduced 100 % with two instances at once, 2026-11-29). */
++    __atomic_add_fetch(&v->hasPic, 1, __ATOMIC_SEQ_CST);
  
 -    vdec_notify(handle, CELL_VDEC_MSG_TYPE_PICOUT, CELL_OK);
 +    vdec_post(handle, CELL_VDEC_MSG_TYPE_PICOUT, CELL_OK);
  
      return CELL_OK;
  }
+@@ -617,12 +764,22 @@ s32 cellVdecGetPicture(CellVdecHandle handle, const void* format, void* outBuff)
+         VDEC_LOCK();
+         s32 rc = vdec_take_picture(v, dst, vm_read32(fmt_ea + 0),
+                                    vm_read32(fmt_ea + 4), vm_read8(fmt_ea + 8));
++        if (rc != CELL_OK) {          /* patch #85 diagnostic */
++            static int n = 0;
++            if (n++ < 20)
++                fprintf(stderr, "[cellVdec] GetPicture(handle=%u) -> 0x%08X: queue empty (AUs %u, pictures given back %u, "
++                        "sequence started %d, events pending %u)\n", (u32)VDEC_HANDLE_OF(handle), (u32)rc, v->auCount,
++                        v->picsDecoded, (int)v->seqStarted, s_ev_cnt);
++        }
+         VDEC_UNLOCK();
+         return rc;
+     }
+-    if (!v->hasPic)
+-        return (s32)CELL_VDEC_ERROR_EMPTY;
+-    v->hasPic = 0;
++    {
++        int n = __atomic_load_n(&v->hasPic, __ATOMIC_SEQ_CST);
++        do {
++            if (n <= 0) return (s32)CELL_VDEC_ERROR_EMPTY;
++        } while (!__atomic_compare_exchange_n(&v->hasPic, &n, n - 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST));
++    }
+     if (!dst)
+         return CELL_OK;                                /* a skip: consume only */
+ 
 diff --git a/libs/codec/vdec_ffmpeg.c b/libs/codec/vdec_ffmpeg.c
 index 5bea1a96..c02de290 100644
 --- a/libs/codec/vdec_ffmpeg.c
@@ -9810,7 +9854,7 @@ index 37e37454..40e33888 100644
      fs_set_dir(fd, f, 2);
      size_t n = fwrite(vm_base + buf, 1, (size_t)nbytes, f);
 diff --git a/runtime/ppu/ppu_loader.cpp b/runtime/ppu/ppu_loader.cpp
-index ea7de18a..ed4258e5 100644
+index ea7de18a..e2e3b1a6 100644
 --- a/runtime/ppu/ppu_loader.cpp
 +++ b/runtime/ppu/ppu_loader.cpp
 @@ -652,7 +652,11 @@ static uint32_t samp_stack_guest(HANDLE h, const CONTEXT* c)
@@ -10421,6 +10465,31 @@ index ea7de18a..ed4258e5 100644
  static int s_store_watch = -1;
  static __attribute__((noinline)) void barrier_watch_hit_slow(uint32_t a, uint32_t v, int width, void* ra);
  static inline void barrier_watch_hit(uint32_t a, uint32_t v, int width, void* ra)
+@@ -3999,8 +4413,24 @@ extern "C" uint64_t ppu_guest_call(uint32_t opd_addr,
+     ctx.thread_id = saved_active ? saved_active->thread_id : 0x7FFF0000ull;
+ #endif
+     g_active_ctx = &ctx;
++    /* MUTEX_TRACE=1 (patch #85): enter / leave of a callback made from a helper thread (see sys_mutex.c). */
++    static const int s_cbtrace = (getenv("MUTEX_TRACE") && getenv("MUTEX_TRACE")[0] == '1');
++    const bool cbt = s_cbtrace && ctx.thread_id >= 0x7FFF0000ull;
++    if (cbt) {
++        static volatile long n = 0;
++        if (__atomic_add_fetch(&n, 1, __ATOMIC_RELAXED) <= 3000)
++            fprintf(stderr, "[helper-cb] tid=%llx enter opd=0x%08X code=0x%08X a0=%llx a1=%llx a2=%llx sp=0x%08X depth=%d\n",
++                    (unsigned long long)ctx.thread_id, opd_addr, code, (unsigned long long)a0, (unsigned long long)a1,
++                    (unsigned long long)a2, (uint32_t)ctx.gpr[1], saved_active ? 1 : 0);
++    }
+     fn(&ctx);
+     while (g_trampoline_fn) { void (*tf)(void*) = g_trampoline_fn; g_trampoline_fn = 0; tf(&ctx); }
++    if (cbt) {
++        static volatile long n = 0;
++        if (__atomic_add_fetch(&n, 1, __ATOMIC_RELAXED) <= 3000)
++            fprintf(stderr, "[helper-cb] tid=%llx leave r3=%llx sp=0x%08X\n",
++                    (unsigned long long)ctx.thread_id, (unsigned long long)ctx.gpr[3], (uint32_t)ctx.gpr[1]);
++    }
+     g_active_ctx = saved_active;
+     return ctx.gpr[3];
+ }
 diff --git a/runtime/ppu/ppu_memory.h b/runtime/ppu/ppu_memory.h
 index 97a9d17f..1ed97f7c 100644
 --- a/runtime/ppu/ppu_memory.h
@@ -14058,6 +14127,27 @@ index b9c714da..68dbe195 100644
  void ps3_ww_report_inline(uint32_t addr, uint64_t val, int width)
  {
      (void)addr; (void)val; (void)width;
+diff --git a/runtime/syscalls/lv2_register.c b/runtime/syscalls/lv2_register.c
+index e5be07d6..683ee602 100644
+--- a/runtime/syscalls/lv2_register.c
++++ b/runtime/syscalls/lv2_register.c
+@@ -2706,6 +2706,16 @@ int lv2_try_syscall(ppu_context* ctx)
+      * why libsre asserts ESRCH in event_helper.c. Snapshot args BEFORE handler. */
+     uint32_t _a3 = (uint32_t)ctx->gpr[3], _a4 = (uint32_t)ctx->gpr[4], _a5 = (uint32_t)ctx->gpr[5];
+     ctx->gpr[3] = (uint64_t)h(ctx);
++    /* MUTEX_TRACE=1 (patch #85): every syscall a helper thread makes (thread_id >= 0x7FFF0000: a host
++     * thread that is not a guest thread, such as the cellVdec callback thread), capped. */
++    { static int _ht = -1;
++      if (_ht < 0) { const char* e = getenv("MUTEX_TRACE"); _ht = (e && e[0] == '1') ? 1 : 0; }
++      if (_ht && ctx->thread_id >= 0x7FFF0000ull) {
++          static volatile long _hn = 0;
++          if (__atomic_add_fetch(&_hn, 1, __ATOMIC_RELAXED) <= 6000)
++              fprintf(stderr, "[helper-sys] tid=%llx syscall %u(r3=0x%08X r4=0x%08X r5=0x%08X) -> 0x%08X lr=0x%08X\n",
++                      (unsigned long long)ctx->thread_id, num, _a3, _a4, _a5, (uint32_t)ctx->gpr[3], (uint32_t)ctx->lr);
++      } }
+     /* LV2_ERRDBG=1: every syscall that returns non-OK, deduped by (number,
+      * result). A guest that asserts on a result once per frame is easier to
+      * find from this side than by reading its lifted code. */
 diff --git a/runtime/syscalls/sys_event.c b/runtime/syscalls/sys_event.c
 index 6f72c1e8..b6a0e96c 100644
 --- a/runtime/syscalls/sys_event.c
@@ -14095,6 +14185,94 @@ index 6f72c1e8..b6a0e96c 100644
              port_id, p->connected_queue, (unsigned long long)p->name);
  
      int32_t qidx = p->connected_queue;
+diff --git a/runtime/syscalls/sys_mutex.c b/runtime/syscalls/sys_mutex.c
+index b07101d7..dd186841 100644
+--- a/runtime/syscalls/sys_mutex.c
++++ b/runtime/syscalls/sys_mutex.c
+@@ -150,6 +150,30 @@ int64_t sys_mutex_create(ppu_context* ctx)
+  *
+  * r3 = mutex_id
+  * -----------------------------------------------------------------------*/
++/* Diagnostics (patch #85): who last took each mutex and from where, so a destroy
++ * refused with EBUSY and an unlock refused with EPERM can name the code involved.
++ * MUTEX_TRACE=1 also logs every lock / unlock / destroy made by a helper thread
++ * (thread_id >= 0x7FFF0000: a host thread that is not a guest thread). */
++static struct { uint64_t tid; uint32_t lr; } s_mx_last[SYS_MUTEX_MAX];
++
++static int mutex_trace_on(void)
++{
++    static int v = -1;
++    if (v < 0) { const char* e = getenv("MUTEX_TRACE"); v = (e && e[0] == '1') ? 1 : 0; }
++    return v;
++}
++
++static void mutex_trace(const char* what, uint32_t id, const ppu_context* ctx, int64_t rc)
++{
++    if (!mutex_trace_on() || ctx->thread_id < 0x7FFF0000ull) return;
++    static volatile long n = 0;
++    if (__atomic_add_fetch(&n, 1, __ATOMIC_RELAXED) > 4000) return;
++    const sys_mutex_info* m = &g_sys_mutexes[id - 1];
++    fprintf(stderr, "[mutex-trace] helper tid=%llx %s mutex %u '%.8s' lr=0x%08X rc=%d "
++            "owner=%llx count=%d\n", (unsigned long long)ctx->thread_id, what, id, m->name,
++            (uint32_t)ctx->lr, (int)rc, (unsigned long long)m->owner_tid, m->lock_count);
++}
++
+ int64_t sys_mutex_destroy(ppu_context* ctx)
+ {
+     uint32_t mutex_id = LV2_ARG_U32(ctx, 0);
+@@ -174,9 +198,11 @@ int64_t sys_mutex_destroy(ppu_context* ctx)
+         static int n = 0;
+         if (n++ < 16)
+             fprintf(stderr, "[mutex] destroy of mutex %u '%.8s' refused: owner tid=%llu "
+-                    "count=%d waiters=%d (EBUSY)\n", mutex_id, m->name,
++                    "count=%d waiters=%d (EBUSY) destroyer lr=0x%08X; last locked by tid=%llx "
++                    "lr=0x%08X\n", mutex_id, m->name,
+                     (unsigned long long)m->owner_tid, m->lock_count,
+-                    __atomic_load_n(&m->waiters, __ATOMIC_SEQ_CST));
++                    __atomic_load_n(&m->waiters, __ATOMIC_SEQ_CST), (uint32_t)ctx->lr,
++                    (unsigned long long)s_mx_last[mutex_id - 1].tid, s_mx_last[mutex_id - 1].lr);
+         mtx_table_unlock();
+         return (int64_t)(int32_t)CELL_EBUSY;
+     }
+@@ -347,6 +373,9 @@ int64_t sys_mutex_lock(ppu_context* ctx)
+ 
+     m->owner_tid = caller_tid;
+     m->lock_count++;
++    s_mx_last[mutex_id - 1].tid = caller_tid;
++    s_mx_last[mutex_id - 1].lr  = (uint32_t)ctx->lr;
++    mutex_trace("lock", mutex_id, ctx, CELL_OK);
+     return CELL_OK;
+ }
+ 
+@@ -416,6 +445,9 @@ int64_t sys_mutex_trylock(ppu_context* ctx)
+ 
+     m->owner_tid = caller_tid;
+     m->lock_count++;
++    s_mx_last[mutex_id - 1].tid = caller_tid;
++    s_mx_last[mutex_id - 1].lr  = (uint32_t)ctx->lr;
++    mutex_trace("trylock", mutex_id, ctx, CELL_OK);
+     return CELL_OK;
+ }
+ 
+@@ -443,9 +475,18 @@ int64_t sys_mutex_unlock(ppu_context* ctx)
+          * "if (it.owner != cpu.id) return CELL_EPERM;"), not a made up
+          * CELL_EMUTEX_NOT_OWNED code that guest branches on this
+          * contract would never match. */
++        static int n = 0;
++        if (n++ < 32)
++            fprintf(stderr, "[mutex] unlock of mutex %u '%.8s' refused (EPERM): caller tid=%llx "
++                    "lr=0x%08X, owner tid=%llx count=%d; last locked by tid=%llx lr=0x%08X\n",
++                    mutex_id, m->name, (unsigned long long)caller_tid, (uint32_t)ctx->lr,
++                    (unsigned long long)m->owner_tid, m->lock_count,
++                    (unsigned long long)s_mx_last[mutex_id - 1].tid, s_mx_last[mutex_id - 1].lr);
++        mutex_trace("unlock-EPERM", mutex_id, ctx, CELL_EPERM);
+         return (int64_t)(int32_t)CELL_EPERM;
+     }
+ 
++    mutex_trace("unlock", mutex_id, ctx, CELL_OK);
+     m->lock_count--;
+     if (m->lock_count == 0) {
+         m->owner_tid = 0;
 diff --git a/runtime/syscalls/sys_semaphore.c b/runtime/syscalls/sys_semaphore.c
 index 1e17c72f..9ac0e066 100644
 --- a/runtime/syscalls/sys_semaphore.c
