@@ -25,10 +25,11 @@ class Psarc:
         tab = toc[n * esz:]
         self.bsz = [int.from_bytes(tab[i:i + w], 'big') for i in range(0, len(tab) - w + 1, w)]
         self.names = ['<manifest>'] + self.read(0).decode('latin-1').split('\n')
-    def read(self, i):
+    def read(self, i, limit=None):
+        # limit: stop after the first blocks that reach this many bytes (a header, not the whole file)
         blk, size, off = self.ent[i]
         self.f.seek(off); out = bytearray()
-        while len(out) < size:
+        while len(out) < size and (limit is None or len(out) < limit):
             z = self.bsz[blk]; blk += 1
             if z == 0: out += self.f.read(self.bs); continue
             b = self.f.read(z)
