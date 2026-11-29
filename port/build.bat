@@ -28,14 +28,20 @@ rem build_pgo.bat merge, see docs/perf.md), the build uses it: +1 FPS in the rac
 rem A profile older than the sources is fine (changed functions are just compiled without it).
 rem PORT_PGO=0 = plain build. Changing this needs "build.bat configure" (everything recompiles).
 set "PGOF="
+rem Which profile: PORT_PGO_PROFILE=<path with backslashes> forces one; otherwise the disc profile, and in 1.06 (PORT_V106)
+rem the profile made on the 1.06 build itself (build_pgo.bat gen / merge, 2026-11-28) when it exists.
+set "PGOPROF=E:\ms_perf\pgo\ms.profdata"
+if defined PORT_V106 if exist "E:\ms_perf\pgo106\ms.profdata" set "PGOPROF=E:\ms_perf\pgo106\ms.profdata"
+if defined PORT_PGO_PROFILE set "PGOPROF=%PORT_PGO_PROFILE%"
+set "PGOPROFF=%PGOPROF:\=/%"
 rem The profile's date goes into the flags (PORT_PGO_STAMP): Ninja does not track the profile
 rem file, so without it a new profile + "build.bat configure" recompiled nothing.
 set "PGOSTAMP="
-for %%F in ("E:\ms_perf\pgo\ms.profdata") do set "PGOSTAMP=%%~tF"
+for %%F in ("%PGOPROF%") do set "PGOSTAMP=%%~tF"
 set "PGOSTAMP=%PGOSTAMP: =_%"
 set "PGOSTAMP=%PGOSTAMP:/=_%"
 set "PGOSTAMP=%PGOSTAMP::=_%"
-if not "%PORT_PGO%"=="0" if exist "E:\ms_perf\pgo\ms.profdata" set "PGOF=-fprofile-instr-use=E:/ms_perf/pgo/ms.profdata -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date /DPORT_PGO_STAMP=%PGOSTAMP%"
+if not "%PORT_PGO%"=="0" if exist "%PGOPROF%" set "PGOF=-fprofile-instr-use=%PGOPROFF% -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date /DPORT_PGO_STAMP=%PGOSTAMP%"
 
 rem PORT_SPU_FLOAT_FAST=<0|1|2> (environment): native SPU floats in the lifted SPU sources (see
 rem CMakeLists.txt). Unset = keep what the build directory has; changing it needs "configure".

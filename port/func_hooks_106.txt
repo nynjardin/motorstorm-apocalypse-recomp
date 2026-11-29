@@ -11,4 +11,9 @@
 0x0063C3E4   # engine Event constructor
 0x00E9B9DC   # engine Event Wait/Signal: Signal without the guard (PORT_FENCE_FIX, port/diag_hooks.cpp)
 0x003E17A8   # games list expiry pass: "Invalidating Game Entry No Players" (port/net_hooks.cpp, PORT_LAN_LIST_FIX)
+0x00639614   # builds the renderablejob records of a pass from an array of objects (port/job_order.cpp, PORT_JOB_ORDER)
+0x0063C1D4   # engine spin lock Acquire (port/diag_hooks.cpp, PORT_LOCK_TRACE)
+0x0063C2F4   # engine spin lock Release (port/diag_hooks.cpp, PORT_LOCK_TRACE)
+0x00636110   # builds a whole pass (all groups) into one region of 0x180-byte job slots (port/job_order.cpp, PORT_JOB_ORDER=8)
+0x0063A410   # job set: allocates the region, builds the pass (port/job_order.cpp, PORT_JOB_TRACE)
 # not mapped yet: save writer (PORT_SAVE_TRACE), Text::SetText, GameSearch row, network library record (LAN game list)

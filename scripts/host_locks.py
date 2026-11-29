@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from guest_peek import find_pid  # noqa: E402
 from host_stacks import exe_image  # noqa: E402
 
-MAP = os.path.join(os.path.dirname(__file__), "..", "port", "build", "MotorStormApocalypse.map")
+MAP = os.environ.get("PORT_MAP") or os.path.join(os.path.dirname(__file__), "..", "port", "build", "MotorStormApocalypse.map")
 MUTEX_SZ, COND_SZ, NMAX = 88, 80, 8192
 
 

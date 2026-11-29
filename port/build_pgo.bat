@@ -13,7 +13,22 @@ set "LLVM=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\
 set "PATH=%LLVM%\bin;%PATH%"
 set "ROOT=%~dp0"
 set "PGO=E:\ms_perf\pgo"
+set "PGOS=E:/ms_perf/pgo"
+set "RECOMP=I:/Projets/Recomp/MotorStorm/work/BCES00484/recomp"
+set "V106OPT="
+set "WINDEFS="
+rem PORT_V106=1: the profile of the 1.06 build (own folder E:\ms_perf\pgo106, its own lift, the options of build.bat);
+rem the disc profile E:\ms_perf\pgo is left alone. Run it with PORT_V106=1 run.bat (docs/perf.md "PGO of the 1.06").
+if defined PORT_V106 set "PGO=E:\ms_perf\pgo106"
+if defined PORT_V106 set "PGOS=E:/ms_perf/pgo106"
+if defined PORT_V106 set "RECOMP=I:/Projets/Recomp/MotorStorm/work/BCES00484_106/recomp"
+if defined PORT_V106 set "V106OPT=-DPORT_V106=ON -DPS3RECOMP_FFMPEG_RUNTIME=ON -DPS3RECOMP_FFMPEG_INCLUDE_DIR=E:/ms_perf/ffmpeg/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/include"
+if defined PORT_V106 set "WINDEFS=/DWIN32 /D_WINDOWS "
 if not exist "%PGO%\raw" mkdir "%PGO%\raw"
+if not exist "%PGO%\profile_list.txt" (
+  echo [clang]> "%PGO%\profile_list.txt"
+  echo default:allow>> "%PGO%\profile_list.txt"
+)
 
 if "%1"=="merge" (
   llvm-profdata merge -o "%PGO%\ms.profdata" "%PGO%\raw" || exit /b 1
@@ -22,11 +37,11 @@ if "%1"=="merge" (
 )
 if "%1"=="gen" (
   set "BUILD=%PGO%\build_gen"
-  set "XF=-fprofile-instr-generate -fprofile-list=E:/ms_perf/pgo/profile_list.txt"
+  set "XF=-fprofile-instr-generate -fprofile-list=%PGOS%/profile_list.txt"
   set "XL=/LIBPATH:\"%LLVM%\lib\clang\19\lib\windows\" clang_rt.profile-x86_64.lib"
 ) else if "%1"=="use" (
   set "BUILD=%PGO%\build_use"
-  set "XF=-fprofile-instr-use=E:/ms_perf/pgo/ms.profdata -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date"
+  set "XF=-fprofile-instr-use=%PGOS%/ms.profdata -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date"
   set "XL="
 ) else (
   echo usage: build_pgo.bat gen ^| merge ^| use
@@ -36,12 +51,12 @@ if not exist "%BUILD%\CMakeCache.txt" (
   cmake -S "%ROOT%." -B "%BUILD%" -G Ninja ^
     -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl ^
     -DCMAKE_BUILD_TYPE=Release ^
-    "-DCMAKE_C_FLAGS=%XF%" "-DCMAKE_CXX_FLAGS=/EHsc %XF%" ^
+    "-DCMAKE_C_FLAGS=%WINDEFS%%XF%" "-DCMAKE_CXX_FLAGS=%WINDEFS%/EHsc %XF%" ^
     "-DCMAKE_EXE_LINKER_FLAGS=%XL%" ^
     -DPS3RECOMP_DIR=I:/Projets/Recomp/ps3recomp ^
-    -DRECOMP_DIR=I:/Projets/Recomp/MotorStorm/work/BCES00484/recomp ^
+    -DRECOMP_DIR=%RECOMP% ^
     -DPython3_EXECUTABLE=I:/Projets/Recomp/.venv/Scripts/python.exe ^
-    -DPORT_ENABLE_SPU=ON -DPORT_SPU_INPUTS= || exit /b 1
+    -DPORT_ENABLE_SPU=ON -DPORT_SPU_INPUTS= %V106OPT% || exit /b 1
 )
 rem -k 0: keep going, so that one pass names every translation unit the compiler chokes on
 rem (clang 19 crashes in the register allocator on a few giant lifted functions once they are
