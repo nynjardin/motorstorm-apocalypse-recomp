@@ -447,6 +447,26 @@ static DWORD WINAPI frame_clock(LPVOID)
     if (!title || !*title) title = "ps3recomp";
 
 #ifdef _WIN32
+    /* Every shader the game is known to use is compiled before its first frame, behind a screen
+     * (the title's PIC1.PNG, a bar, a count): toolkit patch #87, RSX_PREWARM=0 = off. The list is
+     * <shader cache>\variants.bin (what earlier sessions compiled; RSX_PREWARM_LIST = another file).
+     * What the list misses is compiled by worker threads while the game runs (patch #86,
+     * RSX_PSO_ASYNC=0 = on the render thread as before): an object appears a moment late instead of
+     * the picture stopping. */
+    if (!getenv("RSX_PREWARM")) _putenv_s("RSX_PREWARM", "1");
+    if (!getenv("RSX_PSO_ASYNC")) _putenv_s("RSX_PSO_ASYNC", "4");
+    if (!getenv("RSX_PREWARM_LABELS")) {
+        const char* l = getenv("PS3_LANG");
+        const bool fr = (l && *l) ? (!_stricmp(l, "fr") || !strcmp(l, "2"))
+                                  : PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH;
+        if (fr) _putenv_s("RSX_PREWARM_LABELS",                      /* UTF-8 */
+                          "Compilation des shaders|Cr\xC3\xA9" "ation des pipelines|Lecture du cache de shaders");
+    }
+    /* Fragment programs that need their own treatment under a resolution scale, named by address.
+     * Set whatever the resolution: the shader variant log (patch #84) keeps the address of a listed
+     * program, so that a list recorded at 720p also serves a launch at 1080p. */
+    if (!getenv("RSX_WPOS_HOST")) _putenv_s("RSX_WPOS_HOST", "002A4441,002A3D41");
+    if (!getenv("RSX_FP_GUEST_GRID")) _putenv_s("RSX_FP_GUEST_GRID", "003A8C41");
     /* PORT_RES=<W>x<H>: the size the picture is RENDERED at (true Full HD and above, toolkit patch
      * #63; docs/lanceur.md). The title composes its frame in 1280x1080 targets whatever the display
      * mode (720 rows shown: the display copy squeezes them), so the backend is asked for a swap
