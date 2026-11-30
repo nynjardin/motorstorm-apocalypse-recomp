@@ -454,6 +454,12 @@ static DWORD WINAPI frame_clock(LPVOID)
      * RSX_PSO_ASYNC=0 = on the render thread as before): an object appears a moment late instead of
      * the picture stopping. */
     if (!getenv("RSX_PREWARM")) _putenv_s("RSX_PREWARM", "1");
+    /* One text per fragment program (toolkit patch #88): texture gamma and sRGB output are per-draw flags
+     * instead of compiled variants, so that the programs read from the game's own .rpk files are the
+     * ones the race asks for. The title binds its shadow map on unit 13 with one comparison: the
+     * launch also compiles that form of every program that samples unit 13. */
+    if (!getenv("RSX_FP_DYN")) _putenv_s("RSX_FP_DYN", "1");
+    if (!getenv("RSX_PREWARM_SHADOW")) _putenv_s("RSX_PREWARM_SHADOW", "13:01060100");
     if (!getenv("RSX_PSO_ASYNC")) _putenv_s("RSX_PSO_ASYNC", "4");
     if (!getenv("RSX_PREWARM_LABELS")) {
         const char* l = getenv("PS3_LANG");
