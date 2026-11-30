@@ -12074,7 +12074,7 @@ index 4b7df8c5..924c1651 100644
 +
  #endif /* PS3_LOG_H */
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index 84b7ac96..48ac66c1 100644
+index 84b7ac96..eeb7d1d8 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
 @@ -13,6 +13,9 @@
@@ -12329,7 +12329,7 @@ index 84b7ac96..48ac66c1 100644
          spu_lockline_unlock();
          spu_taskset_line_committed(ea & ~127u);
          if (g_spu_line_commit_hook) g_spu_line_commit_hook(ea & ~127u);
-@@ -976,11 +1152,23 @@ static int channel_is_mfc(uint32_t ch)
+@@ -976,11 +1152,35 @@ static int channel_is_mfc(uint32_t ch)
      }
  }
  
@@ -12345,15 +12345,27 @@ index 84b7ac96..48ac66c1 100644
  /* ===========================================================================
   * Channel write
   * ===========================================================================*/
++/* Local patch #91, see spu_wrch_fast in spu_helpers.h. */
++int g_spu_wrch_fast = -1;
++static void spu_wrch_fast_init(void)
++{
++    const char* e = getenv("SPU_WRCH_FAST");
++    int on = !(e && e[0] == '0' && !e[1]);
++    if (getenv("SPU_SHADOW") || getenv("SPU_CHHIST")) on = 0;
++    if (!on) { fputs("[spu] channel-write fast path off", stderr); fputc(10, stderr); }
++    g_spu_wrch_fast = on;
++}
++
  void spu_wrch(spu_context* ctx, uint32_t channel, u128 value)
  {
++    if (__builtin_expect(g_spu_wrch_fast < 0, 0)) spu_wrch_fast_init();
 +    { extern _Thread_local spu_context* g_spu_shadow_ctx; extern _Thread_local int g_spu_shadow_abort;
 +      if (spu_shadow_possible() && ctx == g_spu_shadow_ctx) { extern int spu_shadow_channel(spu_context*, int, uint32_t, uint32_t, uint32_t*); uint32_t _o;
 +        if (!spu_shadow_channel(ctx, 1, channel, value._u32[0], &_o)) g_spu_shadow_abort = 1; return; } }   /* lifted-vs-interp shadow: emulated, no side effects */
      /* SPU_CHHIST=1: which channels a job actually touches, and how often. A
       * worker that never issues an MFC command is either not being handed its
       * work descriptor or is waiting on a channel we never satisfy; the channel
-@@ -1010,8 +1198,13 @@ void spu_wrch(spu_context* ctx, uint32_t channel, u128 value)
+@@ -1010,8 +1210,13 @@ void spu_wrch(spu_context* ctx, uint32_t channel, u128 value)
      if (channel_is_mfc(channel)) {
          /* Atomic line ops (GETLLAR/PUTLLC/...) need real reservation semantics,
           * not the plain GET/PUT the DMA engine would do. */
@@ -12369,7 +12381,7 @@ index 84b7ac96..48ac66c1 100644
          mfc_channel_write(mfc_for(ctx), ctx, channel, v);
          /* MFC tag-status-update EVENT producer (channel-stall milestone). Our
           * DMA completes synchronously, so the instant the program arms tag
-@@ -1252,6 +1445,10 @@ static void spu_ch_wait(spu_context* ctx, uint32_t channel, const char* op)
+@@ -1252,6 +1457,10 @@ static void spu_ch_wait(spu_context* ctx, uint32_t channel, const char* op)
   * ===========================================================================*/
  u128 spu_rdch(spu_context* ctx, uint32_t channel)
  {
@@ -12380,7 +12392,7 @@ index 84b7ac96..48ac66c1 100644
      spu_honour_stop_request(ctx);
      { static int s_c = -1; if (s_c < 0) { const char* e = getenv("SPU_CHHIST"); s_c = e ? (atoi(e) > 0 ? atoi(e) : 2000) : 0; }
        if (s_c) { static unsigned long long r[128]; static unsigned long long n;
-@@ -1349,6 +1546,9 @@ u128 spu_rdch(spu_context* ctx, uint32_t channel)
+@@ -1349,6 +1558,9 @@ u128 spu_rdch(spu_context* ctx, uint32_t channel)
   * ===========================================================================*/
  uint32_t spu_rchcnt(spu_context* ctx, uint32_t channel)
  {
@@ -12390,7 +12402,7 @@ index 84b7ac96..48ac66c1 100644
      spu_honour_stop_request(ctx);
      /* SPU_WHOPOLLS=<n>: rchcnt/park accounting PER SPU, printed every n calls
       * with the pc each SPU is sitting at.
-@@ -1840,6 +2040,7 @@ static void spu_dcache_shadow_stats(void)
+@@ -1840,6 +2052,7 @@ static void spu_dcache_shadow_stats(void)
  }
  spu_lifted_fn spu_lifted_lookup(const spu_context* ctx, uint32_t lsa)
  {
@@ -12398,7 +12410,7 @@ index 84b7ac96..48ac66c1 100644
      const int mode = spu_dcache_mode();
      if (!mode || !ctx) return spu_lifted_lookup_full(ctx, lsa, NULL);
      spu_context* c = (spu_context*)ctx;
-@@ -2025,6 +2226,23 @@ static int spu_overlay_resident_verified(spu_context* ctx, unsigned slot)
+@@ -2025,6 +2238,23 @@ static int spu_overlay_resident_verified(spu_context* ctx, unsigned slot)
          for (unsigned i = 0; match && i < o->code_count; ++i)
              match = !memcmp(ctx->ls + o->code[i].lsa, o->code[i].bytes, o->code[i].size);
          *state = match ? SPU_OVERLAY_VERIFIED : SPU_OVERLAY_REJECTED;
@@ -12422,7 +12434,7 @@ index 84b7ac96..48ac66c1 100644
      }
      return *state == SPU_OVERLAY_VERIFIED;
  }
-@@ -2213,6 +2431,12 @@ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint
+@@ -2213,6 +2443,12 @@ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint
          uint32_t base = ctx->resident_code[slot].lsa;
          uint32_t end = base + ctx->resident_code[slot].size;
          if (lsa < end && lsa + size > base) {
@@ -12435,7 +12447,7 @@ index 84b7ac96..48ac66c1 100644
              if (lsa < base || ea != ctx->resident_code[slot].source_ea + (lsa - base)) {
                  ctx->resident_code[slot].image_id = 0;
                  spu_dcache_residency_changed(ctx);
-@@ -2684,6 +2908,209 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2684,6 +2920,209 @@ static int spu_smc_microstep(spu_context* ctx)
      return 0;
  }
  
@@ -12645,7 +12657,7 @@ index 84b7ac96..48ac66c1 100644
  void spu_indirect_branch(spu_context* ctx)
  {
      /* Real SPU bi/bisl mask the target to the 256 KB local store; the high bits
-@@ -2692,6 +3119,29 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2692,6 +3131,29 @@ void spu_indirect_branch(spu_context* ctx)
       * and falls into branch-to-0. All lifted funcs live below SPU_LS_SIZE, so
       * masking is a no-op for already-valid targets. */
      ctx->pc &= SPU_LS_MASK;
@@ -12675,7 +12687,7 @@ index 84b7ac96..48ac66c1 100644
      /* Interrupt-return register restore (see spu_drain.c spu_irq_regs_save):
       * the WWS handler's save/restore shim lives at unlifted top-of-LS, so we
       * enforce the preserve-all-registers hardware contract here -- the first
-@@ -2857,7 +3307,8 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2857,7 +3319,8 @@ void spu_indirect_branch(spu_context* ctx)
          if (ti) ctx->resident_task = ti;
      }
      /* Use the same ownership order as the interpreter's rejoin probe. */
@@ -14222,7 +14234,7 @@ index 49bc2b94..36a301a5 100644
                  { static int _n = 0; if (PS3_LOG_FIRST(_n, 8))
                      fprintf(stderr, "[spu] drain-resume return_pc=0x%05X at lifted entry 0x%05X img=%d depth=%d ovl=%d\n",
 diff --git a/runtime/spu/spu_helpers.h b/runtime/spu/spu_helpers.h
-index 9691a152..14f7fbf1 100644
+index 9691a152..75408a7b 100644
 --- a/runtime/spu/spu_helpers.h
 +++ b/runtime/spu/spu_helpers.h
 @@ -16,11 +16,31 @@
@@ -14559,6 +14571,40 @@ index 9691a152..14f7fbf1 100644
  #else
  #define SPU__DP_RN1(f) static inline u128 f(u128 a) { return f##_h_(a); }
  #define SPU__DP_RN2(f) static inline u128 f(u128 a, u128 b) { return f##_h_(a, b); }
+@@ -2493,4 +2717,33 @@ static inline u128 spu_fsmh(u128 a) { return spu_fsmh_ref(a); }
+ static inline u128 spu_fsmb(u128 a) { return spu_fsmb_ref(a); }
+ #endif
+ 
++/* Local patch #91: the MFC parameter channels only latch a value in the
++ * context (spu_wrch's own first switch), and a DMA writes four of them plus
++ * the tag mask before its command: five calls that end in one store each, with
++ * the register passed through memory. A lifted source (SPU_IB_DISPATCH is the
++ * mark of spu_recomp.h, which declares spu_wrch and comes before this header)
++ * stores them in line: the channel number is a constant there, so the switch
++ * folds. Everything else, and every write while SPU_SHADOW or SPU_CHHIST
++ * watches the channels, takes the function. g_spu_wrch_fast: -1 until spu_wrch
++ * has run once, then 1, or 0 (SPU_WRCH_FAST=0 or one of those two). */
++#if defined(SPU_IB_DISPATCH) && !defined(SPU_WRCH_NO_FAST)
++extern int g_spu_wrch_fast;
++static inline void spu_wrch_fast(spu_context* ctx, uint32_t channel, u128 value)
++{
++    if (__builtin_expect(g_spu_wrch_fast > 0, 1)) {
++        switch (channel) {
++        case MFC_LSA:       ctx->mfc_lsa = value._u32[0];         return;
++        case MFC_EAH:       ctx->mfc_eah = value._u32[0];         return;
++        case MFC_EAL:       ctx->mfc_eal = value._u32[0];         return;
++        case MFC_Size:      ctx->mfc_size = value._u32[0];        return;
++        case MFC_TagID:     ctx->mfc_tag = value._u32[0] & 0x1F;  return;
++        case MFC_WrTagMask: ctx->mfc_tag_mask = value._u32[0];    return;
++        default: break;
++        }
++    }
++    spu_wrch(ctx, channel, value);
++}
++#define spu_wrch(ctx, channel, value) spu_wrch_fast((ctx), (channel), (value))
++#endif
++
+ #endif /* SPU_HELPERS_H */
 diff --git a/runtime/spu/spu_interp.c b/runtime/spu/spu_interp.c
 index 6d63141f..89d0573b 100644
 --- a/runtime/spu/spu_interp.c
