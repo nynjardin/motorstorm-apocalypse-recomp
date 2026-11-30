@@ -562,10 +562,52 @@ index 5bea1a96..c02de290 100644
  
      const PS3FFmpeg* ff = ps3_ffmpeg_get();
 diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
-index 5f8a2fa2..d1b4c1aa 100644
+index 5f8a2fa2..3554cdb4 100644
 --- a/libs/input/cellPad.c
 +++ b/libs/input/cellPad.c
-@@ -1047,9 +1047,14 @@ skip_inject: ;
+@@ -417,10 +417,32 @@ static u8 pad_xinput_stick_to_u8(short raw, short deadzone)
+ #define PAD_EMPTY_RECHECK_MS 1000
+ static unsigned long long s_pad_empty_until[PAD_MAX_HOST_PORTS];
+ 
++/* Local patch #95: which XInput slot each PS3 port reads. PS3_PAD_SLOTS=<a>[,<b>...]: port 0 reads
++ * slot a, port 1 slot b... (0-3); a port with no entry, or "-", has no controller. Unset = port i reads
++ * slot i. Two games on one PC: PS3_PAD_SLOTS=0 for the first and 1 for the second gives each its own
++ * controller (otherwise both read slot 0, and the second pad is "player 2" of both). */
++static int pad_xinput_slot(int port)
++{
++    static int map[PAD_MAX_HOST_PORTS], ready = 0;
++    if (!ready) {
++        const char* e = getenv("PS3_PAD_SLOTS");
++        for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) map[i] = (e && *e) ? -1 : (i < 4 ? i : -1);
++        for (int i = 0; e && *e && i < PAD_MAX_HOST_PORTS; i++) {
++            if (*e >= '0' && *e <= '3') map[i] = *e - '0';
++            while (*e && *e != ',') e++;
++            if (*e == ',') e++;
++        }
++        ready = 1;
++    }
++    return (port >= 0 && port < PAD_MAX_HOST_PORTS) ? map[port] : -1;
++}
++
+ static void pad_poll_xinput(void)
+ {
+     const unsigned long long now = pad_now_ms();
+     for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
++        const int slot = pad_xinput_slot(i);
++        if (slot < 0) { s_host_state[i].connected = 0; continue; }
+         if (s_pad_empty_until[i] && now < s_pad_empty_until[i]) {
+             s_host_state[i].connected = 0;
+             continue;
+@@ -428,7 +450,7 @@ static void pad_poll_xinput(void)
+         XINPUT_STATE state;
+         memset(&state, 0, sizeof(state));
+ 
+-        DWORD result = p_xi_get_state ? p_xi_get_state((DWORD)i, &state)
++        DWORD result = p_xi_get_state ? p_xi_get_state((DWORD)slot, &state)
+                                       : ERROR_DEVICE_NOT_CONNECTED;
+         if (result != ERROR_SUCCESS) {
+             pad_host_release(&s_host_state[i]);
+@@ -1047,9 +1069,14 @@ skip_inject: ;
       *   echo 0x4000 > pad.txt    # CROSS
       *   echo 0x0040 4 > pad.txt  # DOWN for 4 reports (menus auto-repeat a
       *                            # long hold; the default is 40)
@@ -580,7 +622,7 @@ index 5f8a2fa2..d1b4c1aa 100644
        if (s_pf < 0) { const char* e = getenv("PAD_FILE");
                        s_pf = (e && *e) ? 1 : 0;
                        if (s_pf) { strncpy(pf_path, e, sizeof pf_path - 1); pf_path[sizeof pf_path - 1] = 0; } }
-@@ -1061,8 +1066,13 @@ skip_inject: ;
+@@ -1061,8 +1088,13 @@ skip_inject: ;
                    if (fgets(buf, sizeof buf, f)) {
                        char* rest;
                        unsigned m = (unsigned)strtoul(buf, &rest, 0);
@@ -596,7 +638,7 @@ index 5f8a2fa2..d1b4c1aa 100644
                                 printf("[cellPad] PAD_FILE press 0x%04X\n", m); fflush(stdout); }
                    }
                    fclose(f);
-@@ -1070,7 +1080,9 @@ skip_inject: ;
+@@ -1070,7 +1102,9 @@ skip_inject: ;
                }
            }
            if (held_n > 0) {
@@ -607,6 +649,16 @@ index 5f8a2fa2..d1b4c1aa 100644
                data->button[CELL_PAD_BTN_OFFSET_DIGITAL1] |= (u16)(held_mask & 0xFF);
                data->button[CELL_PAD_BTN_OFFSET_DIGITAL2] |= (u16)((held_mask >> 8) & 0xFF); }
        } }
+@@ -1491,7 +1525,8 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
+         XINPUT_VIBRATION vib;
+         vib.wLeftMotorSpeed  = (WORD)lo;
+         vib.wRightMotorSpeed = (WORD)hi;
+-        if (p_xi_set_state) p_xi_set_state((DWORD)port_no, &vib);
++        if (p_xi_set_state && pad_xinput_slot((int)port_no) >= 0)
++            p_xi_set_state((DWORD)pad_xinput_slot((int)port_no), &vib);     /* the slot that port reads (patch #95) */
+     }
+ #endif
+ 
 diff --git a/libs/network/cellHttp.c b/libs/network/cellHttp.c
 index 3e30a726..e937b01f 100644
 --- a/libs/network/cellHttp.c

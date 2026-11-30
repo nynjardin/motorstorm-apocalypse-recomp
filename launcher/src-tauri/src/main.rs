@@ -54,6 +54,8 @@ struct Settings {
     movies: bool,
     /// Button pictograms (PORT_PAD_GLYPHS): "" = PlayStation (the game's own), "xbox".
     glyphs: String,
+    /// The controller this game reads: "" = all (the first is player 1), "1".."4" = that one only.
+    pad: String,
     /// Two games on this PC (tests): each is its own loopback address.
     local_test: bool,
     /// The Dev section: the game's variables that are NOT at their default (NAME -> value). The
@@ -96,6 +98,7 @@ impl Default for Settings {
             quality: String::new(),
             movies: true,
             glyphs: String::new(),
+            pad: String::new(),
             local_test: false,
             dev: BTreeMap::new(),
             rsx_async: true,
@@ -193,6 +196,9 @@ impl Settings {
         if !(self.window.is_empty() || self.window == "fullscreen" || size_ok(&self.window)) {
             return Err(format!("{} {}", tr(fr, "Unexpected window size:", "Taille de fenêtre inattendue :"), self.window));
         }
+        if !["", "1", "2", "3", "4"].contains(&self.pad.as_str()) {
+            return Err(format!("{} {}", tr(fr, "Unexpected controller:", "Manette inattendue :"), self.pad));
+        }
         if !["", "max", "min"].contains(&self.quality.as_str()) {
             return Err(format!("{} {}", tr(fr, "Unexpected distance quality:", "Qualité de distance inattendue :"), self.quality));
         }
@@ -253,6 +259,18 @@ impl Settings {
         }
         if self.glyphs == "xbox" {
             set("PORT_PAD_GLYPHS", "xbox");
+        }
+        // Which controller this game reads (PS3_PAD_SLOTS, XInput slots 0-3). "" = all of them, in
+        // order (a second one is player 2 of the split screen). With two games on this PC each must
+        // have its own: the first game takes the chosen one (the first by default), the second game
+        // the next one.
+        let chosen = self.pad.parse::<u32>().ok().filter(|n| (1..=4).contains(n)).map(|n| n - 1);
+        if self.lan && self.local_test {
+            let first = chosen.unwrap_or(0);
+            let slot = if instance >= 2 { (first + instance - 1) % 4 } else { first };
+            set("PS3_PAD_SLOTS", &slot.to_string());
+        } else if let Some(slot) = chosen {
+            set("PS3_PAD_SLOTS", &slot.to_string());
         }
         for (name, value) in &self.dev {
             if valid_variable_name(name) {

@@ -226,6 +226,9 @@ struct Portable {
                     if (k != me) peers += (peers.empty() ? "" : ",") + ("127.0.0." + std::to_string(k));
                 env_default("PS3_NET_IP", "127.0.0." + std::to_string(me));
                 env_default("PS3_NET_PEERS", peers);
+                /* Each instance its own controller (toolkit patch #95, same rule as port\run_lan.bat): XInput
+                 * slot me - 1, none beyond the four slots. The launcher sets PS3_PAD_SLOTS itself. */
+                env_default("PS3_PAD_SLOTS", me <= 4 ? std::to_string(me - 1) : std::string("-"));
             }
             if (!env_has("PS3_NET_IP")) {
                 const std::string ip = default_route_ip();

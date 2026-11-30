@@ -63,6 +63,10 @@ const TEXT = {
     quality_min: "Minimum everywhere",
     quality_help: "How far objects, vehicles and shadows stay drawn and detailed, and whether the game may lower its resolution and particles when a frame is slow. Maximum (experimental): much less pop-in, but it needs a powerful PC, above all a fast processor; the heaviest circuits drop under 30 frames per second otherwise. Minimum: the settings of the four-player split screen.",
     movies: "Play the game's movies (logos, introduction, Festival)",
+    pad: "Controller",
+    pad_all: "All controllers (the first one is player 1)",
+    pad_1: "Controller 1 only", pad_2: "Controller 2 only", pad_3: "Controller 3 only", pad_4: "Controller 4 only",
+    pad_help: "The number is the order Windows gave the controllers (the lit quarter of an Xbox pad's ring). With all controllers, a second one is player 2 of the split screen. In the two-player test on this PC each game takes its own: this one, and the next one for \"Player 2\".",
     glyphs: "Button pictograms",
     glyphs_ps: "PlayStation (as on PS3)",
     glyphs_xbox: "Xbox",
@@ -138,6 +142,10 @@ const TEXT = {
     quality_min: "Tout au minimum",
     quality_help: "Jusqu'où les objets, les véhicules et les ombres restent affichés et détaillés, et si le jeu peut baisser sa résolution et ses particules quand une image est lente. Maximum (expérimental) : beaucoup moins d'apparitions soudaines, mais il demande une machine musclée, surtout un processeur rapide ; sinon les circuits les plus lourds passent sous 30 images par seconde. Minimum : les réglages de l'écran partagé à quatre.",
     movies: "Jouer les films du jeu (logos, introduction, Festival)",
+    pad: "Manette",
+    pad_all: "Toutes les manettes (la première est le joueur 1)",
+    pad_1: "Manette 1 seulement", pad_2: "Manette 2 seulement", pad_3: "Manette 3 seulement", pad_4: "Manette 4 seulement",
+    pad_help: "Le numéro est l'ordre donné par Windows aux manettes (le quart allumé de l'anneau d'une manette Xbox). Avec toutes les manettes, une deuxième est le joueur 2 de l'écran partagé. Dans le test à deux sur ce PC, chaque jeu prend la sienne : celle-ci, et la suivante pour « Joueur 2 ».",
     glyphs: "Pictogrammes des boutons",
     glyphs_ps: "PlayStation (comme sur PS3)",
     glyphs_xbox: "Xbox",
@@ -498,6 +506,7 @@ function showSettings() {
   $("quality").value = settings.quality || "";
   $("movies").checked = settings.movies !== false;
   $("glyphs").value = settings.glyphs || "";
+  $("pad").value = settings.pad || "";
   $("extra").value = settings.extra;
   showDev();
   $("playtime").textContent = settings.sessions ? t("playtime", duration(settings.seconds), settings.sessions) : "";
@@ -533,6 +542,7 @@ function readPage() {
   settings.quality = $("quality").value;
   settings.movies = $("movies").checked;
   settings.glyphs = $("glyphs").value;
+  settings.pad = $("pad").value;
   settings.extra = $("extra").value;
   // settings.dev and settings.local_test are kept up to date by the Dev section itself.
 }
@@ -574,7 +584,7 @@ async function play(instance) {
 }
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "movies", "glyphs"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "movies", "glyphs", "pad"])
   $(id).addEventListener("change", saveNow);
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).

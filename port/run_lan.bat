@@ -47,6 +47,10 @@ rem to the other one: toolkit local patch #62.
 rem PORT_LAN_LOCAL = how many instances (1 = 2): the peers are all the others, 127.0.0.1..N.
 if not defined PORT_LAN_LOCAL goto nolocal
 set "PS3_NET_IP=127.0.0.%INST%"
+rem Each instance reads its own controller (toolkit patch #95): instance 1 = XInput slot 0, instance 2 = slot 1...
+rem beyond the four XInput slots: none. Same rule in port\portable.cpp.
+set /a PADSLOT=INST-1
+if not defined PS3_PAD_SLOTS if %PADSLOT% LSS 4 (set "PS3_PAD_SLOTS=%PADSLOT%") else (set "PS3_PAD_SLOTS=-")
 set "LOCALN=%PORT_LAN_LOCAL%"
 if %LOCALN% LSS 2 set "LOCALN=2"
 set "PS3_NET_PEERS="
