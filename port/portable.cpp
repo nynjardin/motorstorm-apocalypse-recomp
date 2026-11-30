@@ -250,6 +250,10 @@ struct Portable {
             { "PORT_PLAY_VIDEOS", "1" }, { "VDEC_SEQDONE_ASYNC_MS", "30" },
         };
         for (const auto& d : kDefaults) env_default(d[0], d[1]);
+        /* The player's folder renders in Full HD unless told otherwise (the launcher's "picture resolution",
+         * its DEFAULT_RES). NOT a default of port\run.bat: the development runs and their measurements stay
+         * at the title's own 1280x720. */
+        env_default("PORT_RES", "1920x1080");
 
         /* The log. Started by the launcher, stdout and stderr already ARE the log file (it opens
          * recomp\run.log and hands it over, as run.bat's redirection does): nothing to do.

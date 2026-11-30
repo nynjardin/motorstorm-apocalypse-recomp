@@ -587,6 +587,29 @@ static DWORD WINAPI frame_clock(LPVOID)
                             "SetWindowPos %d (error %lu), client now %ldx%ld, hwnd %p\n",
                     w, h, (int)ok, ok ? 0ul : GetLastError(), cr.right, cr.bottom, (void*)found.hwnd);
         }
+    } else if (found.hwnd) {
+        /* No PORT_WINDOW: a window the size of the picture. On a monitor too small for it (a Full HD
+         * picture, the player's default, on a Full HD screen: the title bar and the taskbar take
+         * their share) the window is made as large as the work area allows, in the picture's shape,
+         * and centred: DXGI shrinks the picture into it. */
+        MONITORINFO mi = { sizeof mi };
+        RECT wr = { 0, 0, 0, 0 }, cr = { 0, 0, 0, 0 };
+        if (GetMonitorInfoA(MonitorFromWindow(found.hwnd, MONITOR_DEFAULTTONEAREST), &mi) &&
+            GetWindowRect(found.hwnd, &wr) && GetClientRect(found.hwnd, &cr) && cr.right > 0 && cr.bottom > 0) {
+            const LONG aw = mi.rcWork.right - mi.rcWork.left, ah = mi.rcWork.bottom - mi.rcWork.top;
+            const LONG fw = (wr.right - wr.left) - cr.right, fh = (wr.bottom - wr.top) - cr.bottom;   /* the frame */
+            if (wr.right - wr.left > aw || wr.bottom - wr.top > ah) {
+                LONG cw = aw - fw, ch = ah - fh;
+                if ((long long)cw * cr.bottom > (long long)ch * cr.right) cw = (LONG)((long long)ch * cr.right / cr.bottom);
+                else ch = (LONG)((long long)cw * cr.bottom / cr.right);
+                if (cw >= 320 && ch >= 180) {
+                    SetWindowPos(found.hwnd, NULL, mi.rcWork.left + (aw - cw - fw) / 2, mi.rcWork.top + (ah - ch - fh) / 2,
+                                 cw + fw, ch + fh, SWP_NOZORDER);
+                    fprintf(stderr, "[port] window: a %ldx%ld picture on a %ldx%ld work area, window client %ldx%ld\n",
+                            cr.right, cr.bottom, aw, ah, cw, ch);
+                }
+            }
+        }
     }
 #endif
 

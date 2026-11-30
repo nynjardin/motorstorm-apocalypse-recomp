@@ -25,6 +25,8 @@ const DATA: &str = "recomp";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// The languages on the disc (BCES00484), as the codes PS3_LANG takes.
 const GAME_LANGS: [&str; 14] = ["en", "fr", "de", "es", "it", "nl", "pt", "sv", "no", "da", "fi", "ko", "pl", "ru"];
+/// The picture's size when the player chose none (the same default as port/portable.cpp).
+const DEFAULT_RES: &str = "1920x1080";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -43,7 +45,8 @@ struct Settings {
     peers: String,
     /// Up to 60 FPS (the title's real-time clock, interval 1); false = 30 FPS.
     fps60: bool,
-    /// The size the picture is rendered at: "" = 1280x720 (as on a PS3), "<w>x<h>" (PORT_RES).
+    /// The size the picture is rendered at, "<w>x<h>" (PORT_RES): Full HD by default, "1280x720" = as
+    /// on a PS3. "" (a lanceur.json from before Full HD became the default) is read as the default.
     res: String,
     /// The game window: "" = the size of the picture, "<w>x<h>" (its inner size) or "fullscreen" (borderless).
     window: String,
@@ -93,7 +96,7 @@ impl Default for Settings {
             net_ip: String::new(),
             peers: String::new(),
             fps60: false,
-            res: String::new(),
+            res: DEFAULT_RES.into(),
             window: String::new(),
             quality: String::new(),
             movies: true,
@@ -150,6 +153,11 @@ impl Settings {
         old(!s.geo_cache, "GEO_CACHE", "0");
         old(s.game_log, "PORT_GAME_LOG", "1");
         (s.rsx_async, s.spu_async_pool, s.geo_cache, s.game_log) = (true, true, true, false);
+        // "" was 1280x720, the default until 2026-11-30: it cannot be told from a choice, and becomes
+        // the new default (1280x720 is now written out when chosen).
+        if s.res.is_empty() {
+            s.res = DEFAULT_RES.into();
+        }
         s
     }
 
