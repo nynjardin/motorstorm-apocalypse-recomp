@@ -60,6 +60,7 @@
  * there is nothing to shim: the 15.6 ms default timer granularity this works
  * around is a Windows problem. */
 #include <timeapi.h>
+#include "prewarm_labels.h"   /* UTF-8 texts of the loading screen */
 #endif
 
 /* ---------------------------------------------------------------------------
@@ -466,13 +467,8 @@ static DWORD WINAPI frame_clock(LPVOID)
     if (!getenv("RSX_FP_DYN")) _putenv_s("RSX_FP_DYN", "1");
     if (!getenv("RSX_PREWARM_SHADOW")) _putenv_s("RSX_PREWARM_SHADOW", "13:01060100");
     if (!getenv("RSX_PSO_ASYNC")) _putenv_s("RSX_PSO_ASYNC", "4");
-    if (!getenv("RSX_PREWARM_LABELS")) {
-        const char* l = getenv("PS3_LANG");
-        const bool fr = (l && *l) ? (!_stricmp(l, "fr") || !strcmp(l, "2"))
-                                  : PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH;
-        if (fr) _putenv_s("RSX_PREWARM_LABELS",                      /* UTF-8 */
-                          "Compilation des shaders|Cr\xC3\xA9" "ation des pipelines|Lecture du cache de shaders|Lecture des shaders du jeu");
-    }
+    if (!getenv("RSX_PREWARM_LABELS"))                 /* the screen's texts in the title's language */
+        if (const char* lb = port_prewarm_labels()) _putenv_s("RSX_PREWARM_LABELS", lb);
     /* Fragment programs that need their own treatment under a resolution scale, named by address.
      * Set whatever the resolution: the shader variant log (patch #84) keeps the address of a listed
      * program, so that a list recorded at 720p also serves a launch at 1080p. */

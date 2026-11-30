@@ -84,6 +84,8 @@ function Wait-Title($i) {
     Write-Host ("{0}: title after {1:N0}s" -f $i.Name, ((Get-Date) - $t0).TotalSeconds)
 }
 function To-Multiplayer($to) {
+    # Main menu: "Festival" (focus) / "Pour le fun" / "Mon MotorStorm" / "Options"; "Pour le fun": "Course rapide" (focus) /
+    # "Multijoueur" / ... One DOWN too many in either = "Mon MotorStorm" or the mode editor.
     Send-Pad $to '0x4000 8' 30      # X: title -> main menu (slow to appear)
     Send-Pad $to '0x0040 4' 4       # DOWN: "Pour le fun"
     Send-Pad $to '0x4000 8' 8       # X
@@ -105,8 +107,46 @@ foreach ($i in $others) {
 Remove-Item env:PORT_GAME_LOG, env:PORT_GAME_LOG_MAX, env:PS3_NET_TRACE, env:PORT_LAN_LOCAL, env:PORT_V106 -ErrorAction SilentlyContinue
 foreach ($i in $inst) { Wait-Title $i }
 Start-Sleep 20
+# A stage is CHECKED in the game's own log before the next press: a press sent to a screen that is not
+# there yet walks the menus somewhere else (2026-11-29 and 30: the host ended in "Mon MotorStorm" and the
+# client on "Recherche de partie"). On a miss: captures of every window, the games are LEFT RUNNING, and
+# the script stops there (go on by hand, one press and one capture at a time).
+function Wait-Stage($i, [string]$pattern, [int]$seconds, [string]$what) {
+    $t0 = Get-Date
+    while (-not (Select-String -Path $i.Log -Pattern $pattern -Quiet)) {
+        if (((Get-Date) - $t0).TotalSeconds -gt $seconds) {
+            foreach ($j in $inst) { Shot 'missed' $j | Out-Null }
+            throw "$($i.Name): $what not reached after $seconds s (captures *_missed.png in $Out; the games are left running)"
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    Write-Host ("{0}: {1} after {2:N0}s" -f $i.Name, $what, ((Get-Date) - $t0).TotalSeconds)
+}
 To-Multiplayer $hostI
 Shot 'home' $hostI
+if ($V106) {
+    # 1.06, verified press by press on 2026-11-30 (captures E:\ms_perf\net\lan_1130_manual). Multiplayer home =
+    # "Trouver une partie" (focus) / "Partie personnalisee" / "Mon MotorStorm" / "Aide".
+    Send-Pad $hostI '0x0040 4' 2      # DOWN: "Partie personnalisee"
+    Send-Pad $hostI '0x4000 8' 8      # X -> "Partie ouverte" (focus) / "Partie privee"
+    Send-Pad $hostI '0x4000 8' 2      # X: "Partie ouverte" -> the lobby (DEPART greyed until somebody joins)
+    Wait-Stage $hostI 'NetComMatching::HostGame - WorldConnect - OK' 60 'lobby open'
+    Start-Sleep 6
+    Shot 'lobby' $hostI
+    To-Multiplayer $others
+    foreach ($i in $others) { Shot 'home' $i }
+    Send-Pad $others '0x4000 8' 8     # X: "Trouver une partie" -> "Recherche de partie" (focus, NOT this one) / "Liste de parties"
+    foreach ($i in $others) { Shot 'browser' $i }
+    if ($Join) {
+        foreach ($i in $others) {     # one after the other: each arrival is a full exchange with everybody there
+            Send-Pad $i '0x0040 4' 2  # DOWN: "Liste de parties" ("Rejoindre une session en cours")
+            Send-Pad $i '0x4000 8' 2  # X: joins the host's game at once
+            Wait-Stage $i 'LogicFullyActive \[CompositeRaceLobbyLogic\]' 60 'joined the lobby'
+        }
+        Start-Sleep 8
+        foreach ($i in $inst) { Shot 'joined' $i }
+    }
+} else {
 Send-Pad $hostI '0x0040 4' 2          # DOWN: "Partie privee" (the focus opens on "Trouver une partie")
 Send-Pad $hostI '0x4000 8' 4          # X: "Partie privee"
 Send-Pad $hostI '0x4000 8' 12         # X: the game mode -> the lobby
@@ -115,7 +155,8 @@ To-Multiplayer $others                # all the others at once
 foreach ($i in $others) { Shot 'home' $i }
 Send-Pad $others '0x4000 8' 10        # X: "Trouver une partie" = the list of the LAN games (port\psarc_edits.json)
 foreach ($i in $others) { Shot 'browser' $i }
-if ($Join) {
+}
+if ($Join -and -not $V106) {
     # One after the other: each arrival is a full exchange with everybody already there.
     foreach ($i in $others) { Send-Pad $i '0x4000 8' $(if ($Players -gt 2) { 12 } else { 0 }) }
     Start-Sleep $JoinWait
