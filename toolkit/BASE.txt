@@ -1,4 +1,4 @@
-﻿base commit (upstream sp00nznet/ps3recomp): de4f090328ea08bef6b2f15caec0b85e343a7ece
+base commit (upstream sp00nznet/ps3recomp): de4f090328ea08bef6b2f15caec0b85e343a7ece
 written: 2026-12-01 00:44
 modified files: 46, untracked files: 7
 
