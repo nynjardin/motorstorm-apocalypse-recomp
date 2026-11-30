@@ -480,7 +480,24 @@ static DWORD WINAPI frame_clock(LPVOID)
      * chain of W x H (RSX_OUT) and for offscreen targets W/1280 by H/1080 times their size
      * (RSX_RT_SCALE): 1920x1080 = x1.5 by x1, 2560x1440 = x2 by x1.33, 3840x2160 = x3 by x2. The
      * picture is 16:9: the largest 16:9 size inside what is asked. Unset or 1280x720 = as before. */
-    if (const char* pr = getenv("PORT_RES"); pr && *pr) {
+    /* Picture options (docs/ecran-large.md "Options d'image"; toolkit patches #98, #99):
+     *   PORT_ANISO=<2..16>   anisotropic filtering of the mipmapped textures (RSX_ANISO);
+     *   PORT_AA=fxaa         edge anti-aliasing of the scene, not of the interface (RSX_AA);
+     *   PORT_SSAA=<1..3>     supersampling: the scene is computed that many times larger on each axis
+     *                        than PORT_RES and reduced with a filter (the interface is not concerned). */
+    if (const char* e = getenv("PORT_ANISO"); e && *e && !getenv("RSX_ANISO")) _putenv_s("RSX_ANISO", e);
+    if (const char* e = getenv("PORT_AA"); e && *e && !getenv("RSX_AA")) _putenv_s("RSX_AA", e);
+    double ssaa = 1.0;
+    if (const char* e = getenv("PORT_SSAA"); e && *e) {
+        ssaa = atof(e);
+        if (!(ssaa >= 1.0 && ssaa <= 3.0)) {
+            fprintf(stderr, "[port] PORT_SSAA=%s ignored (expected 1 to 3)\n", e);
+            ssaa = 1.0;
+        }
+    }
+    const char* pr = getenv("PORT_RES");
+    if (!(pr && *pr) && ssaa > 1.0) pr = "1280x720";
+    if (pr && *pr) {
         int w = 0, h = 0;
         if (sscanf(pr, "%dx%d", &w, &h) == 2 && w >= 640 && h >= 360 && w <= 15360 && h <= 8640) {
             /* Wider than 16:9 (21:9, 32:9; 1.06 build): the whole size is kept. The 3D scene fills it with
@@ -504,6 +521,9 @@ static DWORD WINAPI frame_clock(LPVOID)
                 double sx = w / 1280.0, sy = h / 1080.0;
                 if (sx < 1.0) sx = 1.0;
                 if (sy < 1.0) sy = 1.0;
+                sx *= ssaa; sy *= ssaa;         /* supersampling: larger targets, same swap chain */
+                if (sx > 8.0) sx = 8.0;         /* the backend's limit */
+                if (sy > 8.0) sy = 8.0;
                 snprintf(buf, sizeof buf, "%.9gx%.9g", sx, sy);
                 _putenv_s("RSX_RT_SCALE", buf);
             }
@@ -516,8 +536,8 @@ static DWORD WINAPI frame_clock(LPVOID)
              * the half-size particle buffer over the scene: weights from the pixel's parity) are
              * evaluated at guest pixel centres; scaled, they sprinkled smoke and glows with dots. */
             if (!getenv("RSX_FP_GUEST_GRID")) _putenv_s("RSX_FP_GUEST_GRID", "003A8C41");
-            fprintf(stderr, "[port] PORT_RES=%s: swap chain %s, offscreen targets x%s\n", pr,
-                    getenv("RSX_OUT"), getenv("RSX_RT_SCALE"));
+            fprintf(stderr, "[port] PORT_RES=%s: swap chain %s, offscreen targets x%s (supersampling x%.3g)\n", pr,
+                    getenv("RSX_OUT"), getenv("RSX_RT_SCALE"), ssaa);
         } else fprintf(stderr, "[port] PORT_RES=%s ignored (expected <width>x<height>)\n", pr);
     }
 #endif
@@ -569,7 +589,12 @@ static DWORD WINAPI frame_clock(LPVOID)
             GetMonitorInfoA(MonitorFromWindow(found.hwnd, MONITOR_DEFAULTTONEAREST), &mi);
             const LONG mw = mi.rcMonitor.right - mi.rcMonitor.left, mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
             RECT cr = { 0, 0, 0, 0 };
-            GetClientRect(found.hwnd, &cr);                     /* the swap chain's size, still */
+            GetClientRect(found.hwnd, &cr);                     /* the swap chain's size, usually */
+            /* ...but not always: a picture larger than the work area had its window shrunk, and a
+             * window manager may have resized it (a 5120x1440 picture came out 16:9, squeezed, on
+             * 2026-12-01). The shape is the swap chain's, as asked. */
+            if (int ow = 0, oh = 0; const char* ro = getenv("RSX_OUT"))
+                if (sscanf(ro, "%dx%d", &ow, &oh) == 2 && ow > 0 && oh > 0) { cr.right = ow; cr.bottom = oh; }
             LONG pw_ = mw, ph_ = mh;
             if (!stretch && cr.right > 0 && cr.bottom > 0) {
                 if ((long long)mw * cr.bottom > (long long)mh * cr.right) pw_ = (LONG)((long long)mh * cr.right / cr.bottom);

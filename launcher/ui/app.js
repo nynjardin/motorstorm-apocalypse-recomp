@@ -69,6 +69,21 @@ const TEXT = {
     pad_all: "All controllers (the first one is player 1)",
     pad_1: "Controller 1 only", pad_2: "Controller 2 only", pad_3: "Controller 3 only", pad_4: "Controller 4 only",
     pad_help: "The number is the order Windows gave the controllers (the lit quarter of an Xbox pad's ring). With all controllers, a second one is player 2 of the split screen. In the two-player test on this PC each game takes its own (this one, and the next one for \"Player 2\"); with a single controller plugged in, it drives the game whose window is active.",
+    aniso: "Texture filtering",
+    aniso_game: "The game's own (as on PS3)",
+    aniso_4: "Anisotropic 4×",
+    aniso_8: "Anisotropic 8×",
+    aniso_16: "Anisotropic 16×",
+    aniso_help: "Keeps the road and the walls sharp when they are seen at a grazing angle. Nearly free on a recent graphics card.",
+    aa: "Anti-aliasing",
+    aa_none: "None",
+    aa_fxaa: "FXAA (smooths the edges)",
+    aa_help: "Smooths the staircase edges of the 3D scene; the menus and the race display are not touched. Light for the graphics card.",
+    ssaa: "Supersampling",
+    ssaa_none: "None",
+    ssaa_15: "1.5 × (2.25 times the pixels)",
+    ssaa_2: "2 × (4 times the pixels)",
+    ssaa_help: "The scene is computed larger than the picture, then reduced: the finest edges and the least shimmering, but it is the most expensive option for the graphics card (2 × in Full HD = the work of 4K).",
     glyphs: "Button pictograms",
     glyphs_ps: "PlayStation (as on PS3)",
     glyphs_xbox: "Xbox",
@@ -151,6 +166,21 @@ const TEXT = {
     pad_all: "Toutes les manettes (la première est le joueur 1)",
     pad_1: "Manette 1 seulement", pad_2: "Manette 2 seulement", pad_3: "Manette 3 seulement", pad_4: "Manette 4 seulement",
     pad_help: "Le numéro est l'ordre donné par Windows aux manettes (le quart allumé de l'anneau d'une manette Xbox). Avec toutes les manettes, une deuxième est le joueur 2 de l'écran partagé. Dans le test à deux sur ce PC, chaque jeu prend la sienne (celle-ci, et la suivante pour « Joueur 2 ») ; avec une seule manette branchée, elle pilote le jeu dont la fenêtre est active.",
+    aniso: "Filtrage des textures",
+    aniso_game: "Celui du jeu (comme sur PS3)",
+    aniso_4: "Anisotrope 4×",
+    aniso_8: "Anisotrope 8×",
+    aniso_16: "Anisotrope 16×",
+    aniso_help: "Garde la route et les murs nets quand ils sont vus en biais. Presque gratuit sur une carte graphique récente.",
+    aa: "Anti-crénelage",
+    aa_none: "Aucun",
+    aa_fxaa: "FXAA (adoucit les contours)",
+    aa_help: "Adoucit les contours en escalier de la scène 3D ; les menus et l'affichage de course ne sont pas touchés. Léger pour la carte graphique.",
+    ssaa: "Suréchantillonnage",
+    ssaa_none: "Aucun",
+    ssaa_15: "1,5 × (2,25 fois plus de pixels)",
+    ssaa_2: "2 × (4 fois plus de pixels)",
+    ssaa_help: "La scène est calculée plus grande que l'image, puis réduite : les contours les plus fins et le moins de scintillement, mais c'est l'option la plus coûteuse pour la carte graphique (2 × en Full HD = le travail de la 4K).",
     glyphs: "Pictogrammes des boutons",
     glyphs_ps: "PlayStation (comme sur PS3)",
     glyphs_xbox: "Xbox",
@@ -518,6 +548,9 @@ function showSettings() {
   }
   $("res").value = settings.res;
   $("quality").value = settings.quality || "";
+  $("aniso").value = settings.aniso || "";
+  $("aa").value = settings.aa || "";
+  $("ssaa").value = settings.ssaa || "";
   $("movies").checked = settings.movies !== false;
   $("glyphs").value = settings.glyphs || "";
   $("pad").value = settings.pad || "";
@@ -556,6 +589,9 @@ function readPage() {
   settings.window = $("window").value;
   settings.res = $("res").value;
   settings.quality = $("quality").value;
+  settings.aniso = $("aniso").value;
+  settings.aa = $("aa").value;
+  settings.ssaa = $("ssaa").value;
   settings.movies = $("movies").checked;
   settings.glyphs = $("glyphs").value;
   settings.pad = $("pad").value;
@@ -600,7 +636,7 @@ async function play(instance) {
 }
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "movies", "glyphs", "pad"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "aniso", "aa", "ssaa", "movies", "glyphs", "pad"])
   $(id).addEventListener("change", saveNow);
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).

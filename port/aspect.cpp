@@ -26,8 +26,60 @@
 
 #ifdef PORT_V106
 extern "C" int rsx_d3d12_wide_scene(void);      /* toolkit patch #97: the scene fills a wide backbuffer now */
+extern "C" int rsx_d3d12_wide_on(void);         /* the swap chain is wider than the guest's display */
+extern "C" void rsx_d3d12_set_wide_scene(int on);
 
 namespace {
+/* "A race is on", from the title itself. Its states (data/gamestate/gamestates.xml) each name a GameConfig
+ * and a config says <IsRaceConfig setting="true|false"/>: true for race, quickrace, noperkrace, onlinerace;
+ * false for mainmenu and all that derive from it (menus, vehicle select, garage, cutscenes, preloading).
+ * The parser (func_001ABB20) stores it at GameConfig + 0x116C; a state change (func_002AD5D4) copies the
+ * new state's config into the application's current one (func_001AAA2C: object + 0x14), reached from the
+ * global at 0x012ECE5C: [[[0x012ECE5C] + 0x298] + 0xE8] + 0x14. A std::string at + 0x1050 (capacity at
+ * + 0x1064, inline under 16) is read for the log. 1.06 addresses. Seen 2026-12-01: menus 0, loading and
+ * race and pause 1, back to the menus 0.
+ * Returns -1 while the objects are not there yet (boot). */
+int race_config(char* name, size_t name_size)
+{
+    auto ok = [](uint32_t p) { return p >= 0x10000u && p < 0xC0000000u; };
+    const uint32_t app = vm_read32(0x012ECE5Cu);
+    if (!ok(app)) return -1;
+    const uint32_t game = vm_read32(app + 0x298);
+    if (!ok(game)) return -1;
+    const uint32_t holder = vm_read32(game + 0xE8);
+    if (!ok(holder)) return -1;
+    const uint32_t cfg = holder + 0x14;
+    if (name && name_size) {
+        uint32_t s = cfg + 0x1050;
+        if (vm_read32(cfg + 0x1064) >= 0x10) s = vm_read32(s);
+        size_t i = 0;
+        if (ok(s))
+            for (; i + 1 < name_size; i++) {
+                const char ch = (char)vm_read8(s + (uint32_t)i);
+                if (ch < 0x20 || ch > 0x7E) break;
+                name[i] = ch;
+            }
+        name[i] = 0;
+    }
+    return vm_read8(cfg + 0x116C) ? 1 : 0;
+}
+
+/* Tells the backend, at each change (and logs it: the scripts can wait for the line). */
+void follow_race_config()
+{
+    static std::atomic<int> s_last{-2};
+    static const int s_force = [] { const char* e = std::getenv("PORT_WIDE_SCENE"); return (e && *e) ? std::atoi(e) : -1; }();
+    char name[48];
+    const int now = race_config(name, sizeof name);
+    if (now == s_last.load(std::memory_order_relaxed)) return;
+    s_last.store(now, std::memory_order_relaxed);
+    /* PORT_WIDE_SCENE=0 | 1: the scene never / always fills the width, whatever the state (tests). */
+    rsx_d3d12_set_wide_scene(s_force >= 0 ? s_force : now > 0);
+    /* (the string is empty in the menus and names the pre-race camera file in a race: not the config's
+     * name as first thought, kept in the line because it tells the circuit) */
+    std::fprintf(stderr, "[aspect] game config%s%s: %s\n", now > 0 && name[0] ? " with " : "", now > 0 ? name : "",
+                 now > 0 ? "a race, the scene fills the width" : "not a race, everything in the centred 16:9");
+}
 double asked_aspect()
 {
     static double s = -1.0;
@@ -98,6 +150,7 @@ int port_hook_006626C0(ppu_context* c)
     if (a <= 0.0) return 0;
     static const bool s_trace = [] { const char* e = std::getenv("PORT_ASPECT_TRACE"); return e && *e && *e != '0'; }();
     const double fov = c->fpr[1], ratio = c->fpr[2], r = a / (16.0 / 9.0);
+    if (rsx_d3d12_wide_on()) follow_race_config();
     /* Only while the backend shows the scene over the whole width (a race: toolkit patch #97); in the menus
      * everything stays 16:9 between black bands. PORT_ASPECT_ALWAYS=1: whatever the backend says. */
     static const bool s_always = [] { const char* e = std::getenv("PORT_ASPECT_ALWAYS"); return e && *e && *e != '0'; }();

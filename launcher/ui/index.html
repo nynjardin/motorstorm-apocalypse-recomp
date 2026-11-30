@@ -136,6 +136,33 @@
             <small data-i18n="quality_help">How far objects, vehicles and shadows stay drawn and detailed, and whether the game may lower its resolution and particles when a frame is slow. Maximum (experimental): much less pop-in, but it needs a powerful PC, above all a fast processor; the heaviest circuits drop under 30 frames per second otherwise. Minimum: the settings of the four-player split screen.</small>
           </label>
           <label class="field">
+            <span data-i18n="aniso">Texture filtering</span>
+            <select id="aniso">
+              <option value="" data-i18n="aniso_game">The game's own (as on PS3)</option>
+              <option value="4" data-i18n="aniso_4">Anisotropic 4×</option>
+              <option value="8" data-i18n="aniso_8">Anisotropic 8×</option>
+              <option value="16" data-i18n="aniso_16">Anisotropic 16×</option>
+            </select>
+            <small data-i18n="aniso_help">Keeps the road and the walls sharp when they are seen at a grazing angle. Nearly free on a recent graphics card.</small>
+          </label>
+          <label class="field">
+            <span data-i18n="aa">Anti-aliasing</span>
+            <select id="aa">
+              <option value="" data-i18n="aa_none">None</option>
+              <option value="fxaa" data-i18n="aa_fxaa">FXAA (smooths the edges)</option>
+            </select>
+            <small data-i18n="aa_help">Smooths the staircase edges of the 3D scene; the menus and the race display are not touched. Light for the graphics card.</small>
+          </label>
+          <label class="field">
+            <span data-i18n="ssaa">Supersampling</span>
+            <select id="ssaa">
+              <option value="" data-i18n="ssaa_none">None</option>
+              <option value="1.5" data-i18n="ssaa_15">1.5 × (2.25 times the pixels)</option>
+              <option value="2" data-i18n="ssaa_2">2 × (4 times the pixels)</option>
+            </select>
+            <small data-i18n="ssaa_help">The scene is computed larger than the picture, then reduced: the finest edges and the least shimmering, but it is the most expensive option for the graphics card (2 × in Full HD = the work of 4K).</small>
+          </label>
+          <label class="field">
             <span data-i18n="glyphs">Button pictograms</span>
             <select id="glyphs">
               <option value="" data-i18n="glyphs_ps">PlayStation (as on PS3)</option>

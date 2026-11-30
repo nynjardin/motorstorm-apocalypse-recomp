@@ -56,6 +56,12 @@ struct Settings {
     /// Distance quality (PORT_QUALITY): "" = the game's own settings, "max" or "min" (a profile of the
     /// game's viewportquality.xml: recomp/psarc_patches_q<name>.bin, docs/lanceur.md).
     quality: String,
+    /// Picture options: anisotropic filtering (PORT_ANISO: "" = the game's own, "2", "4", "8", "16"),
+    /// anti-aliasing of the scene (PORT_AA: "" = none, "fxaa"), supersampling (PORT_SSAA: "" = none,
+    /// "1.5", "2": the scene computed that many times larger than the picture on each axis).
+    aniso: String,
+    aa: String,
+    ssaa: String,
     /// The game's movies (logos, intro, Festival): false = PORT_PLAY_VIDEOS=0, a short clip instead.
     movies: bool,
     /// Button pictograms (PORT_PAD_GLYPHS): "" = PlayStation (the game's own), "xbox".
@@ -102,6 +108,9 @@ impl Default for Settings {
             res: DEFAULT_RES.into(),
             window: String::new(),
             quality: String::new(),
+            aniso: String::new(),
+            aa: String::new(),
+            ssaa: String::new(),
             movies: true,
             glyphs: String::new(),
             pad: String::new(),
@@ -213,6 +222,12 @@ impl Settings {
         if !["", "max", "min"].contains(&self.quality.as_str()) {
             return Err(format!("{} {}", tr(fr, "Unexpected distance quality:", "Qualité de distance inattendue :"), self.quality));
         }
+        if !["", "2", "4", "8", "16"].contains(&self.aniso.as_str())
+            || !["", "fxaa"].contains(&self.aa.as_str())
+            || !["", "1.5", "2"].contains(&self.ssaa.as_str())
+        {
+            return Err(tr(fr, "Unexpected picture option.", "Option d'image inattendue.").into());
+        }
         for (name, value) in &self.dev {
             if !valid_variable_name(name) || value.len() > 1024 || value.contains(['\r', '\n']) {
                 return Err(format!("{} {name}", tr(fr, "Unexpected Dev setting:", "Réglage Dev inattendu :")));
@@ -264,6 +279,15 @@ impl Settings {
         }
         if !self.quality.is_empty() {
             set("PORT_QUALITY", &self.quality);
+        }
+        if !self.aniso.is_empty() {
+            set("PORT_ANISO", &self.aniso);
+        }
+        if !self.aa.is_empty() {
+            set("PORT_AA", &self.aa);
+        }
+        if !self.ssaa.is_empty() {
+            set("PORT_SSAA", &self.ssaa);
         }
         if !self.movies {
             set("PORT_PLAY_VIDEOS", "0");
