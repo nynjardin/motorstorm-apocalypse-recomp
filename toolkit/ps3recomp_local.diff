@@ -12074,7 +12074,7 @@ index 4b7df8c5..924c1651 100644
 +
  #endif /* PS3_LOG_H */
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index 84b7ac96..1a2f676f 100644
+index 84b7ac96..48ac66c1 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
 @@ -13,6 +13,9 @@
@@ -12435,7 +12435,7 @@ index 84b7ac96..1a2f676f 100644
              if (lsa < base || ea != ctx->resident_code[slot].source_ea + (lsa - base)) {
                  ctx->resident_code[slot].image_id = 0;
                  spu_dcache_residency_changed(ctx);
-@@ -2684,6 +2908,179 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2684,6 +2908,209 @@ static int spu_smc_microstep(spu_context* ctx)
      return 0;
  }
  
@@ -12612,18 +12612,79 @@ index 84b7ac96..1a2f676f 100644
 +    }
 +}
 +
++/* Local patch #90: short path of spu_indirect_branch for a branch inside job or
++ * task code (target and r0 both at or above LS 0x4000), the virtual calls of
++ * the WWS job modules: millions a second. Everything the resolver does before
++ * its lookup is then a test that cannot match or a diagnostic that is off:
++ *  - the PS3_FTRACE / job cost / SPU_JOBSTATS hooks leave at once when r0 is
++ *    not a job manager address (below 0x4000), and the span they close ends on
++ *    such an address;
++ *  - the interrupt-return restore needs irq_saved;
++ *  - the SPURS kernel services, the taskset syscall and the policy entry are
++ *    fixed addresses below 0x4000;
++ *  - the task adoption needs a registered task ELF or entry (none: tested);
++ *  - the per-branch diagnostics are read once from the environment below.
++ * g_spu_ib_fast: -1 unread, 1 on, 0 off (SPU_IB_FAST=0, or one of the
++ * diagnostics that watch every indirect branch). */
++static int g_spu_ib_fast = -1;
++static void spu_ib_fast_init(void)
++{
++    static const char* const diag[] = {
++        "SPU_IBCOV", "SPU_POLLTRACE", "SPU_JOBTRACE", "LBP_HLE_JOBDONE", "SPU_JOBEXEC",
++    };
++    const char* e = getenv("SPU_IB_FAST");
++    int on = !(e && e[0] == '0' && !e[1]);
++    for (unsigned i = 0; on && i < sizeof diag / sizeof diag[0]; i++)
++        if (getenv(diag[i])) on = 0;
++    e = getenv("SPU_JOBSTATS");
++    if (e && *e && atoi(e) != 0) on = 0;
++    if (!on) { fputs("[spu] indirect-branch fast path off", stderr); fputc(10, stderr); }
++    g_spu_ib_fast = on;
++}
++
  void spu_indirect_branch(spu_context* ctx)
  {
      /* Real SPU bi/bisl mask the target to the 256 KB local store; the high bits
-@@ -2692,6 +3089,8 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2692,6 +3119,29 @@ void spu_indirect_branch(spu_context* ctx)
       * and falls into branch-to-0. All lifted funcs live below SPU_LS_SIZE, so
       * masking is a no-op for already-valid targets. */
      ctx->pc &= SPU_LS_MASK;
++    spu_fn fn;
++    if (__builtin_expect(g_spu_ib_fast != 0, 1)) {
++        if (__builtin_expect(g_spu_ib_fast < 0, 0)) spu_ib_fast_init();
++        if (g_spu_ib_fast > 0 && ctx->pc >= 0x4000u &&
++            (ctx->gpr[0]._u32[0] & SPU_LS_MASK) >= 0x4000u &&
++            !ctx->irq_saved && ctx->image_id != SPU_RESOLVER_ONLY_IMAGE_ID &&
++            !(s_task_elf_count | s_task_entry_count)) {
++            fn = spu_lifted_lookup(ctx, ctx->pc);
++            if (__builtin_expect(fn != NULL, 1) &&
++                (ctx->policy_mode || ctx->pc != SPU_JOB_RETURN_LS)) {
++                spu_check_stack_reset(ctx, fn);
++#if defined(__clang__)
++                __attribute__((musttail)) return fn(ctx);
++#else
++                fn(ctx);
++                return;
++#endif
++            }
++            goto after_lookup;       /* same state as the full path reaches it with */
++        }
++    }
 +    if (PS3_FT_ON() || g_spu_jc_on > 0) spu_ft_job_hook(ctx);
 +    if (g_spu_js_on != 0) { SPU_JS(2, 0); if (g_spu_js_on > 0) spu_js_hook(ctx); }
      /* Interrupt-return register restore (see spu_drain.c spu_irq_regs_save):
       * the WWS handler's save/restore shim lives at unlifted top-of-LS, so we
       * enforce the preserve-all-registers hardware contract here -- the first
+@@ -2857,7 +3307,8 @@ void spu_indirect_branch(spu_context* ctx)
+         if (ti) ctx->resident_task = ti;
+     }
+     /* Use the same ownership order as the interpreter's rejoin probe. */
+-    spu_fn fn = spu_lifted_lookup(ctx, ctx->pc);
++    fn = spu_lifted_lookup(ctx, ctx->pc);
++after_lookup:
+     /* The job returned through the link register we planted: it is finished.
+      * Its outermost frame ends in `bi $r0`, and r0 was 0 -- so without this the
+      * return landed on LS 0, which is the job's OWN entry, and it ran a second
 diff --git a/runtime/spu/spu_coherency.c b/runtime/spu/spu_coherency.c
 index 10a9f119..2becde2a 100644
 --- a/runtime/spu/spu_coherency.c
