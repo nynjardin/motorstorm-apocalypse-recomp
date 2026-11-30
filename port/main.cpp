@@ -518,6 +518,11 @@ static DWORD WINAPI frame_clock(LPVOID)
      * picture, not a sharper one. The sharper one is PORT_RES; without PORT_WINDOW the window
      * opens at the size of the swap chain. */
     struct Ctx { HWND hwnd; } found = { NULL };
+    /* The client size the window is meant to have, held for the first seconds of the main loop: a
+     * window manager (PersistentWindows, FancyZones on the user's PC) puts a new window back to the
+     * size it remembers, a 1920x1080 picture then sits in a 1280x720 window. Its position is left
+     * to it. */
+    LONG keep_cw = 0, keep_ch = 0;
     if (rsx_ok)
         EnumWindows([](HWND h, LPARAM p) -> BOOL {
             DWORD pid = 0; char cls[64] = "";
@@ -586,6 +591,7 @@ static DWORD WINAPI frame_clock(LPVOID)
             fprintf(stderr, "[port] window: %dx%d asked (the picture is the swap chain's, stretched): "
                             "SetWindowPos %d (error %lu), client now %ldx%ld, hwnd %p\n",
                     w, h, (int)ok, ok ? 0ul : GetLastError(), cr.right, cr.bottom, (void*)found.hwnd);
+            keep_cw = w; keep_ch = h;
         }
     } else if (found.hwnd) {
         /* No PORT_WINDOW: a window the size of the picture. On a monitor too small for it (a Full HD
@@ -594,23 +600,32 @@ static DWORD WINAPI frame_clock(LPVOID)
          * and centred: DXGI shrinks the picture into it. */
         MONITORINFO mi = { sizeof mi };
         RECT wr = { 0, 0, 0, 0 }, cr = { 0, 0, 0, 0 };
-        if (GetMonitorInfoA(MonitorFromWindow(found.hwnd, MONITOR_DEFAULTTONEAREST), &mi) &&
-            GetWindowRect(found.hwnd, &wr) && GetClientRect(found.hwnd, &cr) && cr.right > 0 && cr.bottom > 0) {
+        int pw_ = WINDOW_WIDTH, ph_ = WINDOW_HEIGHT;            /* the picture: the swap chain's size */
+        if (const char* ro = getenv("RSX_OUT"); ro && sscanf(ro, "%dx%d", &pw_, &ph_) != 2) { pw_ = WINDOW_WIDTH; ph_ = WINDOW_HEIGHT; }
+        if (pw_ >= 320 && ph_ >= 180 && GetMonitorInfoA(MonitorFromWindow(found.hwnd, MONITOR_DEFAULTTONEAREST), &mi) &&
+            GetWindowRect(found.hwnd, &wr) && GetClientRect(found.hwnd, &cr)) {
             const LONG aw = mi.rcWork.right - mi.rcWork.left, ah = mi.rcWork.bottom - mi.rcWork.top;
             const LONG fw = (wr.right - wr.left) - cr.right, fh = (wr.bottom - wr.top) - cr.bottom;   /* the frame */
-            if (wr.right - wr.left > aw || wr.bottom - wr.top > ah) {
-                LONG cw = aw - fw, ch = ah - fh;
-                if ((long long)cw * cr.bottom > (long long)ch * cr.right) cw = (LONG)((long long)ch * cr.right / cr.bottom);
-                else ch = (LONG)((long long)cw * cr.bottom / cr.right);
-                if (cw >= 320 && ch >= 180) {
+            LONG cw = pw_, ch = ph_;
+            const bool too_big = cw + fw > aw || ch + fh > ah;
+            if (too_big) {
+                cw = aw - fw; ch = ah - fh;
+                if ((long long)cw * ph_ > (long long)ch * pw_) cw = (LONG)((long long)ch * pw_ / ph_);
+                else ch = (LONG)((long long)cw * ph_ / pw_);
+            }
+            if (cw >= 320 && ch >= 180) {
+                keep_cw = cw; keep_ch = ch;
+                if (too_big)
                     SetWindowPos(found.hwnd, NULL, mi.rcWork.left + (aw - cw - fw) / 2, mi.rcWork.top + (ah - ch - fh) / 2,
                                  cw + fw, ch + fh, SWP_NOZORDER);
-                    fprintf(stderr, "[port] window: a %ldx%ld picture on a %ldx%ld work area, window client %ldx%ld\n",
-                            cr.right, cr.bottom, aw, ah, cw, ch);
-                }
+                if (too_big || cr.right != cw || cr.bottom != ch)
+                    fprintf(stderr, "[port] window: a %dx%d picture on a %ldx%ld work area, client was %ldx%ld, wanted %ldx%ld\n",
+                            pw_, ph_, aw, ah, cr.right, cr.bottom, cw, ch);
             }
         }
     }
+    int       keep_left = 3;                    /* how many times the size is put back */
+    ULONGLONG keep_until = GetTickCount64() + 15000, keep_last = 0;
 #endif
 
     unsigned  last_flip = 0;
@@ -619,6 +634,20 @@ static DWORD WINAPI frame_clock(LPVOID)
     for (;;) {
         fifo_wait();
         ULONGLONG now = GetTickCount64();
+#ifdef _WIN32
+        if (keep_cw && keep_left > 0 && now < keep_until && now - keep_last >= 250) {
+            keep_last = now;
+            RECT cr = { 0, 0, 0, 0 }, wr = { 0, 0, 0, 0 };
+            /* Not while the user holds the mouse button (dragging a border) nor on a minimized window. */
+            if (!(GetAsyncKeyState(VK_LBUTTON) & 0x8000) && !IsIconic(found.hwnd) && GetClientRect(found.hwnd, &cr) &&
+                GetWindowRect(found.hwnd, &wr) && (cr.right != keep_cw || cr.bottom != keep_ch)) {
+                SetWindowPos(found.hwnd, NULL, 0, 0, (wr.right - wr.left) - cr.right + keep_cw,
+                             (wr.bottom - wr.top) - cr.bottom + keep_ch, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                keep_left--;
+                fprintf(stderr, "[port] window: client found at %ldx%ld, put back to %ldx%ld\n", cr.right, cr.bottom, keep_cw, keep_ch);
+            }
+        }
+#endif
 
         int fired = 0;
         while ((long long)(now - next_tick) >= 0 && fired < 240) {

@@ -204,6 +204,7 @@ add_executable(${PROJECT_NAME}
     port_hwwatch.cpp    # PORT_HWWATCH / PORT_LISTDUMP debugging aids
     net_hooks.cpp       # entry hooks on the title's online code (scripts/func_hooks.py, docs/reseau.md)
     diag_hooks.cpp      # 1.06 only: PORT_DIAG_FENCE logging hooks (docs/PROGRESS.md)
+    aspect.cpp          # 1.06 only: PORT_ASPECT, the display aspect ratio the title is told
     job_order.cpp       # 1.06 only: PORT_JOB_ORDER, order of the renderablejob records (docs/spu.md)
     dxtblend_memo.cpp   # 1.06 only: PORT_DXT_MEMO, skip dxtblendjob jobs whose inputs did not change (EXPERIMENT, freezes the game: docs/journal/2026-11-29.md)
     movie_trace.cpp     # MOVIE_TRACE: in-memory trace of the title's movie player (docs/hle.md "Real movies")

@@ -19,4 +19,5 @@
 0x007BE808   # Text::SetText(widget, text): the lobby's off-screen texts "~MSL?~..." (players, mode, track of the LAN game). port/net_hooks.cpp
 0x0051A43C   # GameSearch screen (CustomGamesList): fills one row of the LAN games list; mode (column 2) and track (column 3) added
 0x003685D4   # copy of a game record: for its two call sites in func_003E9760 ("Sending game info"), the host's record gets players, mode and track
+0x005BE690   # display aspect ratio getter (4/3 or 16/9): PORT_ASPECT (port/aspect.cpp)
 # not mapped yet: save writer (PORT_SAVE_TRACE)
