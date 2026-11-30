@@ -562,10 +562,10 @@ index 5bea1a96..c02de290 100644
  
      const PS3FFmpeg* ff = ps3_ffmpeg_get();
 diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
-index 5f8a2fa2..3554cdb4 100644
+index 5f8a2fa2..8329a102 100644
 --- a/libs/input/cellPad.c
 +++ b/libs/input/cellPad.c
-@@ -417,10 +417,32 @@ static u8 pad_xinput_stick_to_u8(short raw, short deadzone)
+@@ -417,10 +417,75 @@ static u8 pad_xinput_stick_to_u8(short raw, short deadzone)
  #define PAD_EMPTY_RECHECK_MS 1000
  static unsigned long long s_pad_empty_until[PAD_MAX_HOST_PORTS];
  
@@ -589,16 +589,59 @@ index 5f8a2fa2..3554cdb4 100644
 +    return (port >= 0 && port < PAD_MAX_HOST_PORTS) ? map[port] : -1;
 +}
 +
++/* Local patch #96: several games on one PC with fewer controllers than games. PS3_PAD_SHARED=<a>,<b>...
++ * lists the XInput slots those games read (one each, PS3_PAD_SLOTS). While every listed slot has a
++ * controller, nothing changes. Otherwise port 0 of EVERY game reads the first connected one of the list,
++ * and only while a window of that game is in the foreground: the one controller follows the active
++ * window (the others see a connected pad with nothing pressed). The slots are looked at once a second.
++ * Returns 1 and the slot to read when the controller is shared. */
++static int pad_xinput_shared(unsigned long long now, int* slot)
++{
++    static int list[4], n = -1, lone = -1;
++    static unsigned long long next_ms;
++    if (n < 0) {
++        const char* e = getenv("PS3_PAD_SHARED");
++        n = 0;
++        while (e && *e && n < 4) {
++            if (*e >= '0' && *e <= '3') list[n++] = *e - '0';
++            while (*e && *e != ',') e++;
++            if (*e == ',') e++;
++        }
++    }
++    if (n < 2 || !p_xi_get_state) return 0;
++    if (now >= next_ms) {
++        int have = 0, first = -1;
++        for (int k = 0; k < n; k++) {
++            XINPUT_STATE st;
++            memset(&st, 0, sizeof st);
++            if (p_xi_get_state((DWORD)list[k], &st) == ERROR_SUCCESS) { have++; if (first < 0) first = list[k]; }
++        }
++        lone = (have < n) ? first : -1;         /* -1: each game has its own, or there is none at all */
++        next_ms = now + PAD_EMPTY_RECHECK_MS;
++    }
++    if (lone < 0) return 0;
++    *slot = lone;
++    return 1;
++}
++
  static void pad_poll_xinput(void)
  {
      const unsigned long long now = pad_now_ms();
      for (int i = 0; i < PAD_MAX_HOST_PORTS; i++) {
-+        const int slot = pad_xinput_slot(i);
++        int slot = pad_xinput_slot(i);
++        if (i == 0 && pad_xinput_shared(now, &slot)) {
++            s_pad_empty_until[0] = 0;
++            if (!pad_host_window_focused()) {   /* another game has the controller: connected, nothing pressed */
++                pad_host_release(&s_host_state[0]);
++                s_host_state[0].connected = 1;
++                continue;
++            }
++        }
 +        if (slot < 0) { s_host_state[i].connected = 0; continue; }
          if (s_pad_empty_until[i] && now < s_pad_empty_until[i]) {
              s_host_state[i].connected = 0;
              continue;
-@@ -428,7 +450,7 @@ static void pad_poll_xinput(void)
+@@ -428,7 +493,7 @@ static void pad_poll_xinput(void)
          XINPUT_STATE state;
          memset(&state, 0, sizeof(state));
  
@@ -607,7 +650,7 @@ index 5f8a2fa2..3554cdb4 100644
                                        : ERROR_DEVICE_NOT_CONNECTED;
          if (result != ERROR_SUCCESS) {
              pad_host_release(&s_host_state[i]);
-@@ -1047,9 +1069,14 @@ skip_inject: ;
+@@ -1047,9 +1112,14 @@ skip_inject: ;
       *   echo 0x4000 > pad.txt    # CROSS
       *   echo 0x0040 4 > pad.txt  # DOWN for 4 reports (menus auto-repeat a
       *                            # long hold; the default is 40)
@@ -622,7 +665,7 @@ index 5f8a2fa2..3554cdb4 100644
        if (s_pf < 0) { const char* e = getenv("PAD_FILE");
                        s_pf = (e && *e) ? 1 : 0;
                        if (s_pf) { strncpy(pf_path, e, sizeof pf_path - 1); pf_path[sizeof pf_path - 1] = 0; } }
-@@ -1061,8 +1088,13 @@ skip_inject: ;
+@@ -1061,8 +1131,13 @@ skip_inject: ;
                    if (fgets(buf, sizeof buf, f)) {
                        char* rest;
                        unsigned m = (unsigned)strtoul(buf, &rest, 0);
@@ -638,7 +681,7 @@ index 5f8a2fa2..3554cdb4 100644
                                 printf("[cellPad] PAD_FILE press 0x%04X\n", m); fflush(stdout); }
                    }
                    fclose(f);
-@@ -1070,7 +1102,9 @@ skip_inject: ;
+@@ -1070,7 +1145,9 @@ skip_inject: ;
                }
            }
            if (held_n > 0) {
@@ -649,7 +692,7 @@ index 5f8a2fa2..3554cdb4 100644
                data->button[CELL_PAD_BTN_OFFSET_DIGITAL1] |= (u16)(held_mask & 0xFF);
                data->button[CELL_PAD_BTN_OFFSET_DIGITAL2] |= (u16)((held_mask >> 8) & 0xFF); }
        } }
-@@ -1491,7 +1525,8 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
+@@ -1491,7 +1568,8 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
          XINPUT_VIBRATION vib;
          vib.wLeftMotorSpeed  = (WORD)lo;
          vib.wRightMotorSpeed = (WORD)hi;

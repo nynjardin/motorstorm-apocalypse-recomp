@@ -53,6 +53,12 @@ set /a PADSLOT=INST-1
 if not defined PS3_PAD_SLOTS if %PADSLOT% LSS 4 (set "PS3_PAD_SLOTS=%PADSLOT%") else (set "PS3_PAD_SLOTS=-")
 set "LOCALN=%PORT_LAN_LOCAL%"
 if %LOCALN% LSS 2 set "LOCALN=2"
+rem Fewer controllers than games: the one there follows the active window (toolkit patch #96).
+if defined PS3_PAD_SHARED goto padshared
+set "PS3_PAD_SHARED=0,1,2,3"
+if %LOCALN%==2 set "PS3_PAD_SHARED=0,1"
+if %LOCALN%==3 set "PS3_PAD_SHARED=0,1,2"
+:padshared
 set "PS3_NET_PEERS="
 setlocal enabledelayedexpansion
 set "P="

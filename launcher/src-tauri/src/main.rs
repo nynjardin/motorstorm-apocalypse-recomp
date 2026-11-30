@@ -269,6 +269,8 @@ impl Settings {
             let first = chosen.unwrap_or(0);
             let slot = if instance >= 2 { (first + instance - 1) % 4 } else { first };
             set("PS3_PAD_SLOTS", &slot.to_string());
+            // With one controller for the two games it follows the active window (PS3_PAD_SHARED).
+            set("PS3_PAD_SHARED", &format!("{},{}", first, (first + 1) % 4));
         } else if let Some(slot) = chosen {
             set("PS3_PAD_SLOTS", &slot.to_string());
         }
