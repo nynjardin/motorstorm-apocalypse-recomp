@@ -14234,7 +14234,7 @@ index 49bc2b94..36a301a5 100644
                  { static int _n = 0; if (PS3_LOG_FIRST(_n, 8))
                      fprintf(stderr, "[spu] drain-resume return_pc=0x%05X at lifted entry 0x%05X img=%d depth=%d ovl=%d\n",
 diff --git a/runtime/spu/spu_helpers.h b/runtime/spu/spu_helpers.h
-index 9691a152..75408a7b 100644
+index 9691a152..40801666 100644
 --- a/runtime/spu/spu_helpers.h
 +++ b/runtime/spu/spu_helpers.h
 @@ -16,11 +16,31 @@
@@ -14571,7 +14571,75 @@ index 9691a152..75408a7b 100644
  #else
  #define SPU__DP_RN1(f) static inline u128 f(u128 a) { return f##_h_(a); }
  #define SPU__DP_RN2(f) static inline u128 f(u128 a, u128 b) { return f##_h_(a, b); }
-@@ -2493,4 +2717,33 @@ static inline u128 spu_fsmh(u128 a) { return spu_fsmh_ref(a); }
+@@ -1928,28 +2152,63 @@ static inline u128 spu__ctl_base(void) {
+     u128 r; r._u32[0] = 0x10111213u; r._u32[1] = 0x14151617u; r._u32[2] = 0x18191A1Bu; r._u32[3] = 0x1C1D1E1Fu;
+     return r;
+ }
+-static inline u128 spu_cbd_pos(int pos) {
++static inline u128 spu_cbd_pos_ref(int pos) {
+     u128 r = spu__ctl_base();
+     r._u8[SPU_W(pos & 0xF)] = 0x03;                 /* a's preferred byte = SPU byte 3 */
+     return r;
+ }
+-static inline u128 spu_chd_pos(int pos) {
++static inline u128 spu_chd_pos_ref(int pos) {
+     u128 r = spu__ctl_base();
+     /* SPU bytes p, p+1 (p even) are one host halfword: 0x02 at SPU p, 0x03 at p+1. */
+     r._u16[(((pos & 0xF) & ~1) >> 1) ^ 1] = 0x0203u;
+     return r;
+ }
+-static inline u128 spu_cwd_pos(int pos) {
++static inline u128 spu_cwd_pos_ref(int pos) {
+     u128 r = spu__ctl_base();
+     r._u32[((pos & 0xF) & ~3) >> 2] = 0x00010203u;   /* a SPU bytes 0..3 (preferred word) */
+     return r;
+ }
+-static inline u128 spu_cdd_pos(int pos) {
++static inline u128 spu_cdd_pos_ref(int pos) {
+     u128 r = spu__ctl_base();
+     const int w = ((pos & 0xF) & ~7) >> 2;            /* a SPU bytes 0..7 (preferred dword) */
+     r._u32[w] = 0x00010203u; r._u32[w + 1] = 0x04050607u;
+     return r;
+ }
++/* Local patch #92: the four functions above build the control by storing the
++ * 16-byte base to the stack, patching 1 to 8 bytes at a variable offset and
++ * loading the 16 bytes back. That load cannot be forwarded from the two
++ * stores: about a dozen cycles lost at every scalar store of SPU code (cwx,
++ * cbx, chx and the cbd / chd / cdd forms are how the SPU inserts a word, byte
++ * or halfword into a quadword). The same values come from constant tables,
++ * one entry per position: one load. SPU_CTL_NO_TABLE = the functions above
++ * (runtime/spu/tests/test_spu_ctl_tables.c compares every position). */
++#define SPU__CT_B(k) ((k) == 0 ? 0x10111213u : (k) == 1 ? 0x14151617u : (k) == 2 ? 0x18191A1Bu : 0x1C1D1E1Fu)
++#define SPU__CB_W(p, k) (((p) >> 2) == (k) ? ((SPU__CT_B(k) & ~(0xFFu << (8 * (3 - ((p) & 3))))) | (0x03u << (8 * (3 - ((p) & 3))))) : SPU__CT_B(k))
++#define SPU__CH_W(j, k) (((j) >> 1) == (k) ? (((j) & 1) ? ((SPU__CT_B(k) & 0xFFFF0000u) | 0x00000203u) : ((SPU__CT_B(k) & 0x0000FFFFu) | 0x02030000u)) : SPU__CT_B(k))
++#define SPU__CW_W(w, k) ((w) == (k) ? 0x00010203u : SPU__CT_B(k))
++#define SPU__CD_W(d, k) ((k) == 2 * (d) ? 0x00010203u : (k) == 2 * (d) + 1 ? 0x04050607u : SPU__CT_B(k))
++#define SPU__CB_E(p) { SPU__CB_W(p, 0), SPU__CB_W(p, 1), SPU__CB_W(p, 2), SPU__CB_W(p, 3) }
++#define SPU__CH_E(j) { SPU__CH_W(j, 0), SPU__CH_W(j, 1), SPU__CH_W(j, 2), SPU__CH_W(j, 3) }
++#define SPU__CW_E(w) { SPU__CW_W(w, 0), SPU__CW_W(w, 1), SPU__CW_W(w, 2), SPU__CW_W(w, 3) }
++#define SPU__CD_E(d) { SPU__CD_W(d, 0), SPU__CD_W(d, 1), SPU__CD_W(d, 2), SPU__CD_W(d, 3) }
++static const uint32_t spu__cbd_tbl[16][4] = {
++    SPU__CB_E(0), SPU__CB_E(1), SPU__CB_E(2), SPU__CB_E(3), SPU__CB_E(4), SPU__CB_E(5), SPU__CB_E(6), SPU__CB_E(7),
++    SPU__CB_E(8), SPU__CB_E(9), SPU__CB_E(10), SPU__CB_E(11), SPU__CB_E(12), SPU__CB_E(13), SPU__CB_E(14), SPU__CB_E(15) };
++static const uint32_t spu__chd_tbl[8][4] = {
++    SPU__CH_E(0), SPU__CH_E(1), SPU__CH_E(2), SPU__CH_E(3), SPU__CH_E(4), SPU__CH_E(5), SPU__CH_E(6), SPU__CH_E(7) };
++static const uint32_t spu__cwd_tbl[4][4] = { SPU__CW_E(0), SPU__CW_E(1), SPU__CW_E(2), SPU__CW_E(3) };
++static const uint32_t spu__cdd_tbl[2][4] = { SPU__CD_E(0), SPU__CD_E(1) };
++#ifdef SPU_CTL_NO_TABLE
++static inline u128 spu_cbd_pos(int pos) { return spu_cbd_pos_ref(pos); }
++static inline u128 spu_chd_pos(int pos) { return spu_chd_pos_ref(pos); }
++static inline u128 spu_cwd_pos(int pos) { return spu_cwd_pos_ref(pos); }
++static inline u128 spu_cdd_pos(int pos) { return spu_cdd_pos_ref(pos); }
++#else
++static inline u128 spu_cbd_pos(int pos) { u128 r; memcpy(&r, spu__cbd_tbl[pos & 0xF], 16); return r; }
++static inline u128 spu_chd_pos(int pos) { u128 r; memcpy(&r, spu__chd_tbl[(pos & 0xF) >> 1], 16); return r; }
++static inline u128 spu_cwd_pos(int pos) { u128 r; memcpy(&r, spu__cwd_tbl[(pos & 0xF) >> 2], 16); return r; }
++static inline u128 spu_cdd_pos(int pos) { u128 r; memcpy(&r, spu__cdd_tbl[(pos & 0xF) >> 3], 16); return r; }
++#endif
+ static inline u128 spu_cbd(u128 a, int i7){ return spu_cbd_pos((int)a._u32[0]+i7); }
+ static inline u128 spu_chd(u128 a, int i7){ return spu_chd_pos((int)a._u32[0]+i7); }
+ static inline u128 spu_cwd_ref(u128 a, int i7){ return spu_cwd_pos((int)a._u32[0]+i7); }
+@@ -2493,4 +2752,33 @@ static inline u128 spu_fsmh(u128 a) { return spu_fsmh_ref(a); }
  static inline u128 spu_fsmb(u128 a) { return spu_fsmb_ref(a); }
  #endif
  
