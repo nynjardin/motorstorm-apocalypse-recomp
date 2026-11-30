@@ -114,6 +114,16 @@
             <label class="check"><input type="radio" name="fps" id="fps30" value="30"> <span data-i18n="fps30">30 frames per second (as on PS3)</span></label>
             <label class="check"><input type="radio" name="fps" id="fps60" value="60"> <span data-i18n-html="fps60">Up to 60 frames per second <em>(experimental)</em></span></label>
           </div>
+          <label class="field">
+            <span data-i18n="quality">Distance quality</span>
+            <select id="quality">
+              <option value="max" data-i18n="quality_max">Maximum everywhere</option>
+              <option value="" data-i18n="quality_game">The game decides (as on PS3)</option>
+              <option value="min" data-i18n="quality_min">Minimum everywhere</option>
+            </select>
+            <small data-i18n="quality_help">How far objects, vehicles and shadows stay drawn and detailed, and whether the game may lower its resolution and particles when a frame is slow. Maximum: less pop-in, more work for the processor and the graphics card. Minimum: the settings of the four-player split screen.</small>
+          </label>
+          <label class="check"><input type="checkbox" id="movies"> <span data-i18n="movies">Play the game's movies (logos, introduction, Festival)</span></label>
         </div>
       </section>
 

@@ -100,7 +100,8 @@ HDD_USRDIR = 'F:/Jeux/PS3/_recomp/BCES00484/dev_hdd0/game/BCES00484/USRDIR/'
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--overlay', default=os.path.join(PORT, 'psarc_overlay'))
-    ap.add_argument('--edits', default=os.path.join(PORT, 'psarc_edits.json'))
+    ap.add_argument('--edits', action='append',
+                    help='list of edits (default port/psarc_edits.json); several --edits add up')
     ap.add_argument('--out', default=os.path.join(PORT, 'psarc_patches.bin'))
     ap.add_argument('--archive', default=ARCHIVE)
     ap.add_argument('--check', action='store_true')
@@ -130,8 +131,14 @@ def main():
         for fn in sorted(files):
             full = os.path.join(root, fn)
             todo.append(('/' + os.path.relpath(full, a.overlay).replace(os.sep, '/'), open(full, 'rb').read()))
-    if os.path.exists(a.edits):
-        for item in json.load(open(a.edits, encoding='utf-8')):
+    # --edits may be given several times (the menus' list + a quality profile): the lists add up,
+    # each file once in all.
+    for edits in (a.edits or [os.path.join(PORT, 'psarc_edits.json')]):
+        if not os.path.exists(edits):
+            if a.edits:
+                sys.exit(f'{edits}: not found')
+            continue
+        for item in json.load(open(edits, encoding='utf-8')):
             w = winner(item['file'])
             if w is None:
                 todo.append((item['file'], None))
@@ -139,11 +146,35 @@ def main():
             data = w[1].read(w[2])
             if item.get('strip_comments'):      # room for the edits: XML comments carry nothing
                 data = re.sub(rb'<!--.*?-->', b'', data, flags=re.S)
-            for old, new in item['replace']:
+            if item.get('strip_indent'):        # more room: the indentation of every line
+                data = re.sub(rb'(?m)^[ \t]+', b'', data)
+            if item.get('strip_spaces'):        # and more: carriage returns, runs of spaces between attributes
+                data = re.sub(rb'[ \t]{2,}', b' ', data.replace(b'\r', b''))
+            for old, new in item.get('replace', []):
                 o, n = old.encode('utf-8'), new.encode('utf-8')
                 if data.count(o) != 1:
                     sys.exit(f"{item['file']}: {data.count(o)} occurrences of {old!r} (1 wanted)")
                 data = data.replace(o, n)
+            # "sections": [{"from": text, "to": text, "set": {attribute: value | {"scale": k}}}]: inside the one
+            # stretch of the file that starts at "from" and ends at the first "to" behind it, every
+            # attribute="..." of that name takes the value (or its number times k). For files that repeat
+            # the same attributes in many blocks (/scripts/viewportquality.xml: port/psarc_quality_*.json).
+            for sec in item.get('sections', []):
+                f0 = sec['from'].encode('utf-8')
+                if data.count(f0) != 1:
+                    sys.exit(f"{item['file']}: {data.count(f0)} occurrences of {sec['from']!r} (1 wanted)")
+                lo = data.index(f0)
+                hi = data.index(sec['to'].encode('utf-8'), lo + len(f0))
+                part = data[lo:hi]
+                for attr, val in sec['set'].items():
+                    pat = re.compile(rb'(?<![A-Za-z0-9_])' + re.escape(attr.encode()) + rb'="([^"]*)"')
+                    if not pat.search(part):
+                        sys.exit(f"{item['file']}: no attribute {attr} in section {sec['from']!r}")
+                    if isinstance(val, dict):
+                        part = pat.sub(lambda m: attr.encode() + b'="%s"' % ('%g' % (float(m.group(1)) * val['scale'])).encode(), part)
+                    else:
+                        part = pat.sub(attr.encode() + b'="' + str(val).encode() + b'"', part)
+                data = data[:lo] + part + data[hi:]
             todo.append((item['file'], data))
     for name, new in todo:
         if True:

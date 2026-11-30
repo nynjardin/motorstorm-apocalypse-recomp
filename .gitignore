@@ -30,6 +30,8 @@
 !/port/*.h
 !/port/func_hooks_106.txt
 !/port/psarc_edits_106.json
+# Distance-quality profiles (attribute values for the game's viewportquality.xml, no game data).
+!/port/psarc_quality_*.json
 !/port/duck_fp.hlsl
 # Native kernels for hot lifted SPU functions (PORT_SPU_NATIVE): hand-written code, its test bench and the extraction script
 # (the lifted function it compares against is extracted at test time from the local lift, never stored).

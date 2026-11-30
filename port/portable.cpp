@@ -187,7 +187,16 @@ struct Portable {
         env_default("PS3_GAMEDATA_ROOT", save);
         env_default("RSX_SHADER_CACHE", data + "\\shader_cache");
         env_default("PS3_DEV_FLASH", data + "\\dev_flash");
-        if (exists(data + "\\psarc_patches.bin")) env_default("PORT_PSARC_PATCHES", data + "\\psarc_patches.bin");
+        {
+            /* PORT_QUALITY=max | min (the launcher's "distance quality"): the same patch list plus a profile of
+             * /scripts/viewportquality.xml (port\psarc_quality_*.json, scripts\psarc_patch.py); anything else, or the
+             * file missing = the list without a profile (the game's own settings). Same rule in port\run.bat. */
+            std::string list = data + "\\psarc_patches.bin";
+            const std::string q = env_get("PORT_QUALITY");
+            if ((q == "max" || q == "min") && exists(data + "\\psarc_patches_q" + q + ".bin"))
+                list = data + "\\psarc_patches_q" + q + ".bin";
+            if (exists(list)) env_default("PORT_PSARC_PATCHES", list);
+        }
 #ifdef PORT_V106
         /* What port\run.bat sets for the 1.06 build: BootCheck must report the PATCH attribute or the update's archives
          * are never mounted (toolkit patch #75); the virtual camera makes the 1.06 boot stall (PlayStation Move / Eye code). */

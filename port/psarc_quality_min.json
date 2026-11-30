@@ -1,0 +1,34 @@
+[
+  {
+    "file": "/scripts/viewportquality.xml",
+    "strip_comments": true,
+    "strip_indent": true,
+    "strip_spaces": true,
+    "sections": [
+      {
+        "from": "<GlobalConfig numViewports=\"1\" videoOutputType=\"2D\">",
+        "to": "</GlobalConfig>",
+        "set": {
+          "worldQuality": "0",
+          "LodScaleMin": "0.300000",
+          "LodScaleMax": "0.500000",
+          "EmissionRateMin": "0.3",
+          "EmissionRateMax": "0.5",
+          "shadowFadeDistModifier": "0.600000",
+          "numShadowSplits": "1",
+          "shadowMapScale": "0.500000",
+          "ParticleLimitScalar": "0.450000"
+        }
+      },
+      {
+        "from": "<ViewportConfig numViewports=\"1\" videoOutputType=\"2D\">",
+        "to": "</ViewportConfig>",
+        "set": {
+          "lodBias": "1.3",
+          "cullThreshold": { "scale": 1.5 },
+          "shadowCullThreshold": { "scale": 1.5 }
+        }
+      }
+    ]
+  }
+]

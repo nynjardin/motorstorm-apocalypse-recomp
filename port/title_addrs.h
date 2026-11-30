@@ -19,10 +19,30 @@
 #define port_hook_002EC280 port_hook_002C910C   /* CommunityAction::HasError                      */
 #define port_hook_003B5948 port_hook_003A7CA0   /* "logged into OTG"                              */
 #define port_hook_002BD2D8 port_hook_0029D6D8   /* XpManager::AddChips                            */
+#define port_hook_0082E4C8 port_hook_007BE808   /* Text::SetText(widget, text)                    */
+#define port_hook_0054A4D0 port_hook_0051A43C   /* GameSearch screen: fills one row of the list   */
+/* The disc's func_00EB3C24 (record -> network library) is inlined in 1.06 into func_003E9760
+ * ("Sending game info"), which copies the record with func_003685D4(dst, record) at two sites. */
+#define port_hook_00EB3C24 port_hook_003685D4
+#define T_LAN_PUBLISH_LR1 0x003E9A20u
+#define T_LAN_PUBLISH_LR2 0x003E9B60u
 
 /* guest functions the port calls */
 #define func_002D932C func_002B878C             /* profile of a player: (manager, player)         */
 #define func_0028FEB8 func_002728B8             /* profile: start the save                        */
+#define func_0082E4C8 func_007BE808             /* Text::SetText                                  */
+#define func_0054A4D0 func_0051A43C             /* the title's own list row                       */
+
+/* record of a LAN game, table of the games list (net_hooks.cpp "What a LAN game is") */
+#define T_LAN_REC_NAME_END 0x38u                /* disc 0x34 : name buffer of 0x30 bytes at + 8   */
+#define T_LAN_REC_PLAYERS  0xD0u                /* disc 0xCC                                      */
+#define T_LAN_REC_SHOWN    0x100u               /* the count the 1.06 row prints ("%d/%d" with + 0xD8) */
+#define T_TBL_NROWS        0xB4u                /* disc 0xBC                                      */
+#define T_TBL_NCOLS        0xB8u                /* disc 0xC0                                      */
+#define T_TBL_ROWS         0x114u               /* disc 0x11C                                     */
+#define T_LAN_COL_MODE     2                    /* 1.06 row: 0 name, 1 players (the title's), 2 and 3 added by psarc_edits_106.json */
+#define T_LAN_COL_TRACK    3
+#define T_LAN_COL_BLANK    (-1)
 
 /* NetGlobalData */
 #define T_NGD_NETMODE    0xD6Cu                 /* disc 0xC40 : LanOrWan word                     */
@@ -44,6 +64,16 @@
 #define T_OTG_LOGGED_ADDR 0x014D9F66u
 #define T_APP_GLOBAL_ADDR 0x0144FB4Cu
 #define T_SPURS_KICK_LR   0x00857F9Cu
+
+#define T_LAN_REC_NAME_END 0x34u
+#define T_LAN_REC_PLAYERS  0xCCu
+#define T_LAN_REC_SHOWN    0u                   /* none: the disc row prints + 0xCC               */
+#define T_TBL_NROWS        0xBCu
+#define T_TBL_NCOLS        0xC0u
+#define T_TBL_ROWS         0x11Cu
+#define T_LAN_COL_MODE     1                    /* disc row: 0 name, 2 players, 3 an empty string, 4 an "X" */
+#define T_LAN_COL_TRACK    3
+#define T_LAN_COL_BLANK    4
 
 #define T_PROFILE_MANAGER_CHAIN(rd, g) \
     ((((g) ? rd((g) + 0x29Cu) : 0u) ? rd(rd((g) + 0x29Cu) + 0x294u) : 0u) ? \

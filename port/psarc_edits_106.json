@@ -4,16 +4,48 @@
     "strip_comments": true,
     "replace": [
       [
-        "<Focus once=\"true\" target=\"GamesList\" />",
-        "<Focus once=\"true\" target=\"GamesList\" /><Case once=\"true\"><Event screen=\"CustomGamesList\" message=\"GOSTD\" /></Case><Case when_finished=\"true\"><Event screen=\"CustomGamesList\" message=\"GONONE\" /></Case>"
-      ],
-      [
         "value=\"$IfInt((OTG/PartyJoined==true and OTG/PartyLeader==false) or (OTGConnectionLogic/Connected==false) or (NetGlobalData/UserAddRemoveInProgress==true) or (NetGlobalData/IsConnectedToMedius==false), 3, 0)\"",
         "value=\"$IfInt((OTG/PartyJoined==true and OTG/PartyLeader==false) or (NetGlobalData/UserAddRemoveInProgress==true), 3, 0)\""
       ],
       [
         "visible=\"$(OTGConnectionLogic/Connected==false) or (NetGlobalData/UserAddRemoveInProgress==true) or (NetGlobalData/IsConnectedToMedius==false)\"",
         "visible=\"$(NetGlobalData/UserAddRemoveInProgress==true)\""
+      ],
+      [
+        "<Panel name=\"CustomGamesListPanel\" css_style=\"Backgroundpanel\" offsetx=\"173px\" width=\"0.395\" offsety=\"162px\" height=\"0.5\" visibility_animation=\"SlideOn\">",
+        "<Panel name=\"CustomGamesListPanel\" css_style=\"Backgroundpanel\" offsetx=\"110px\" width=\"596px\" offsety=\"162px\" height=\"0.5\" visibility_animation=\"SlideOn\">"
+      ],
+      [
+        "<Panel css_style=\"PlayerListTab\" offsetx=\"10px\" width=\"308px\" height=\"30px\" offsety=\"6px\" />",
+        "<Panel css_style=\"PlayerListTab\" offsetx=\"10px\" width=\"168px\" height=\"30px\" offsety=\"6px\" />"
+      ],
+      [
+        "<Panel css_style=\"PlayerListTab\" offsetx=\"320px\" width=\"176px\" height=\"30px\" offsety=\"6px\" />",
+        "<Panel css_style=\"PlayerListTab\" offsetx=\"180px\" width=\"88px\" height=\"30px\" offsety=\"6px\" /><Panel css_style=\"PlayerListTab\" offsetx=\"270px\" width=\"118px\" height=\"30px\" offsety=\"6px\" /><Panel css_style=\"PlayerListTab\" offsetx=\"390px\" width=\"196px\" height=\"30px\" offsety=\"6px\" />"
+      ],
+      [
+        "<Text name=\"Players\" offsetx=\"326px\" offsety=\"12px\" css_style=\"OrganiserTabText,AlignTL\" lams=\"Generic::PlayersCaps\" />",
+        "<Text name=\"Players\" offsetx=\"186px\" offsety=\"12px\" css_style=\"OrganiserTabText,AlignTL\" lams=\"Generic::PlayersCaps\" /><Text name=\"PortGamesMode\" offsetx=\"276px\" offsety=\"12px\" css_style=\"OrganiserTabText,AlignTL\" lams=\"Results::RaceSummary::ModeCaps\" /><Text name=\"PortGamesTrack\" offsetx=\"396px\" offsety=\"12px\" css_style=\"OrganiserTabText,AlignTL\" lams=\"Generic::TrackCaps\" />"
+      ],
+      [
+        "<Table name=\"GamesList\" macro=\"GamesListTable\" css_style=\"PlayerListTable,NoSkin\" col_nav=\"false\" height=\"305px\"",
+        "<Table name=\"GamesList\" macro=\"GamesListTable\" columns=\"4\" columns_visible=\"4\" css_style=\"PlayerListTable,NoSkin\" col_nav=\"false\" height=\"305px\""
+      ],
+      [
+        "<Column h_align=\"centre\" v_align=\"middle\" width=\"350px\" child_macro=\"HighScorePos\" />",
+        "<Column h_align=\"centre\" v_align=\"middle\" width=\"170px\" child_macro=\"HighScorePos\" />"
+      ],
+      [
+        "<Column h_align=\"centre\" v_align=\"middle\" width=\"135px\" child_macro=\"HighScorePos\" />",
+        "<Column h_align=\"centre\" v_align=\"middle\" width=\"90px\" child_macro=\"HighScorePos\" /><Column h_align=\"centre\" v_align=\"middle\" width=\"120px\" child_macro=\"HighScoreTextCondense\" /><Column h_align=\"centre\" v_align=\"middle\" width=\"196px\" child_macro=\"HighScoreTextCondense\" />"
+      ],
+      [
+        "<ScrollBar name=\"CustomGamesListScrollBar\" macro=\"Vertical\" x=\"658px\" y=\"170px\"",
+        "<ScrollBar name=\"CustomGamesListScrollBar\" macro=\"Vertical\" x=\"686px\" y=\"170px\""
+      ],
+      [
+        "<Panel name=\"CustomGamesInfoPanel\" css_style=\"PlayerListPanel,CustomGamesListTable\" offsetx=\"173px\" width=\"537px\"",
+        "<Panel name=\"CustomGamesInfoPanel\" css_style=\"PlayerListPanel,CustomGamesListTable\" offsetx=\"110px\" width=\"596px\""
       ]
     ]
   },
@@ -72,6 +104,16 @@
       [
         "<Flow button=\"accept\" target=\"TitleScreen\" />",
         "<Flow button=\"accept\" target=\"TitleScreen\" /><Flow button=\"start\" target=\"TitleScreen\" />"
+      ]
+    ]
+  },
+  {
+    "file": "/ui/fe/wreckreation_racelobby.xml",
+    "strip_comments": true,
+    "replace": [
+      [
+        "<Text macro=\"LobbyTimer\" name=\"TimeRemainingForTopUp\" string=\"$NetTimeOut/TimeOutText\" visible=\"$(NetTimeOut/GetTimeOutStringVisible and RaceLobbyLogic/TopUpInProgress)\" />",
+        "<Text macro=\"LobbyTimer\" name=\"TimeRemainingForTopUp\" string=\"$NetTimeOut/TimeOutText\" visible=\"$(NetTimeOut/GetTimeOutStringVisible and RaceLobbyLogic/TopUpInProgress)\" /><Text name=\"PortLanCount\" css_style=\"NetNormal\" offsetx=\"3000px\" offsety=\"3000px\" width=\"10px\" height=\"10px\" string=\"$'~MSLC~' + ToString(PlayerlistManager/ActualPlayerCount)\" /><Text name=\"PortLanMode\" css_style=\"NetNormal\" offsetx=\"3000px\" offsety=\"3000px\" width=\"10px\" height=\"10px\" string=\"$'~MSLM~' + RaceLobbyLogic/GetGameModeName\" /><Text name=\"PortLanHost\" css_style=\"NetNormal\" offsetx=\"3000px\" offsety=\"3000px\" width=\"10px\" height=\"10px\" string=\"$'~MSLH~' + ToString(IfInt(NetGlobalData/WorldWeAreMaster,1,0))\" /><Text name=\"PortLanTrack\" css_style=\"NetNormal\" offsetx=\"3000px\" offsety=\"3000px\" width=\"10px\" height=\"10px\" string=\"$'~MSLT~' + GetTrackName(RaceLobbyLogic/TrackId)\" />"
       ]
     ]
   }

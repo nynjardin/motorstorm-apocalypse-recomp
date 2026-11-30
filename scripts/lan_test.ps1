@@ -140,7 +140,11 @@ if ($V106) {
     if ($Join) {
         foreach ($i in $others) {     # one after the other: each arrival is a full exchange with everybody there
             Send-Pad $i '0x0040 4' 2  # DOWN: "Liste de parties" ("Rejoindre une session en cours")
-            Send-Pad $i '0x4000 8' 2  # X: joins the host's game at once
+            Send-Pad $i '0x4000 8' 0  # X: opens the list of the LAN games (driver, players, mode, track: port\net_hooks.cpp)
+            Wait-Stage $i 'Game Found' 30 'a game in the list'
+            Start-Sleep 5
+            Shot 'list' $i | Out-Null
+            Send-Pad $i '0x4000 8' 2  # X: joins the first game of the list (until 2026-11-30 a menu edit made the list join by itself)
             Wait-Stage $i 'LogicFullyActive \[CompositeRaceLobbyLogic\]' 60 'joined the lobby'
         }
         Start-Sleep 8

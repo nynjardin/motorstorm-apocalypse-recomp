@@ -87,6 +87,11 @@ foreach ($dll in 'avcodec-62.dll', 'avutil-60.dll', 'swresample-6.dll') {
 }
 Put $elf106 (Join-Path $data 'EBOOT.elf')
 Put $patches106 (Join-Path $data 'psarc_patches.bin')
+# The same list with a distance-quality profile (launcher: "Distance quality", PORT_QUALITY=max | min;
+# scripts\psarc_patch.py --edits port\psarc_edits_106.json --edits port\psarc_quality_<q>.json).
+foreach ($q in 'max', 'min') {
+    Put (Join-Path $repo "port\psarc_patches_106_q$q.bin") (Join-Path $data "psarc_patches_q$q.bin")
+}
 Put (Join-Path $repo 'work\firmware\libsre\libsre_image.bin') (Join-Path $data 'libsre_image.bin')
 if (-not $NoData) {
     Seed (Join-Path $repo 'port\gamedata') (Join-Path $data 'save')

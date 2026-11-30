@@ -47,6 +47,11 @@ struct Settings {
     res: String,
     /// The game window: "" = the size of the picture, "<w>x<h>" (its inner size) or "fullscreen" (borderless).
     window: String,
+    /// Distance quality (PORT_QUALITY): "" = the game's own settings, "max" or "min" (a profile of the
+    /// game's viewportquality.xml: recomp/psarc_patches_q<name>.bin, docs/lanceur.md).
+    quality: String,
+    /// The game's movies (logos, intro, Festival): false = PORT_PLAY_VIDEOS=0, a short clip instead.
+    movies: bool,
     /// Two games on this PC (tests): each is its own loopback address.
     local_test: bool,
     /// The Dev section: the game's variables that are NOT at their default (NAME -> value). The
@@ -86,6 +91,8 @@ impl Default for Settings {
             fps60: false,
             res: String::new(),
             window: String::new(),
+            quality: String::new(),
+            movies: true,
             local_test: false,
             dev: BTreeMap::new(),
             rsx_async: true,
@@ -183,6 +190,9 @@ impl Settings {
         if !(self.window.is_empty() || self.window == "fullscreen" || size_ok(&self.window)) {
             return Err(format!("{} {}", tr(fr, "Unexpected window size:", "Taille de fenêtre inattendue :"), self.window));
         }
+        if !["", "max", "min"].contains(&self.quality.as_str()) {
+            return Err(format!("{} {}", tr(fr, "Unexpected distance quality:", "Qualité de distance inattendue :"), self.quality));
+        }
         for (name, value) in &self.dev {
             if !valid_variable_name(name) || value.len() > 1024 || value.contains(['\r', '\n']) {
                 return Err(format!("{} {name}", tr(fr, "Unexpected Dev setting:", "Réglage Dev inattendu :")));
@@ -231,6 +241,12 @@ impl Settings {
         }
         if !self.window.is_empty() {
             set("PORT_WINDOW", &self.window);
+        }
+        if !self.quality.is_empty() {
+            set("PORT_QUALITY", &self.quality);
+        }
+        if !self.movies {
+            set("PORT_PLAY_VIDEOS", "0");
         }
         for (name, value) in &self.dev {
             if valid_variable_name(name) {

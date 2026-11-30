@@ -369,7 +369,6 @@ int port_hook_007625C8(ppu_context* c)
     return 0;
 }
 
-#ifndef PORT_V106   /* 1.06: the three functions of this block are not mapped yet (docs/PROGRESS.md) */
 /* ---------------------------------------------------------------------------------------------
  * What a LAN game is (players, game mode, track), shown in the list of games.
  *
@@ -398,8 +397,16 @@ int port_hook_007625C8(ppu_context* c)
  * [[[table + 0x11C] + row * 24 + 0xC] + column * 4] (rows at table + 0xBC, columns at + 0xC0).
  *   PORT_LAN_INFO=0         none of this (the list as the title fills it)
  *   PORT_LAN_INFO_TRACE=1   prints what the lobby texts say and what is published (first lines)
+ *
+ * The addresses and offsets above are the disc build's. 1.06 (port/title_addrs.h): the list is the
+ * production screen CustomGamesList, whose row (func_0051A43C, same arguments) writes the name in
+ * column 0 and "players/maximum" in column 1 (record + 0x100 and + 0xD8); port/psarc_edits_106.json
+ * gives its table two more columns, mode (2) and track (3). The record's name buffer ends at
+ * + 0x38, the players word is at + 0xD0, and the function that handed the record to the library
+ * is inlined: the hook sits on the record copy func_003685D4(dst = r3, record = r4), for its two
+ * call sites in func_003E9760 only.
  * ------------------------------------------------------------------------------------------- */
-static const uint32_t LAN_REC_NAME = 0x08, LAN_REC_NAME_END = 0x34, LAN_REC_PLAYERS = 0xCC;
+static const uint32_t LAN_REC_NAME = 0x08, LAN_REC_NAME_END = T_LAN_REC_NAME_END, LAN_REC_PLAYERS = T_LAN_REC_PLAYERS;
 
 static int lan_info_on(void)
 {
@@ -465,6 +472,10 @@ static void lan_info_publish(uint32_t rec)
         vm_write32(rec + LAN_REC_PLAYERS, (uint32_t)s_info_players);
         changed = true;
     }
+    if (T_LAN_REC_SHOWN && s_info_players >= 0 && (int32_t)vm_read32(rec + T_LAN_REC_SHOWN) != s_info_players) {
+        vm_write32(rec + T_LAN_REC_SHOWN, (uint32_t)s_info_players);
+        changed = true;
+    }
     static int s_n = 0;
     if (changed && lan_info_trace() && s_n++ < 32)
         std::fprintf(stderr, "[port-net] LAN game announced: %d player(s), mode \"%s\", track \"%s\" (%zu bytes of room)\n",
@@ -498,6 +509,10 @@ int port_hook_0082E4C8(ppu_context* c)
 
 int port_hook_00EB3C24(ppu_context* c)
 {
+#ifdef PORT_V106    /* the record copy: only for the two copies of "Sending game info" */
+    const uint32_t lr = (uint32_t)c->lr;
+    if (lr != T_LAN_PUBLISH_LR1 && lr != T_LAN_PUBLISH_LR2) return 0;
+#endif
     if (!lan_info_on()) return 0;
     std::lock_guard<std::mutex> g(s_info_mu);
     lan_info_publish((uint32_t)c->gpr[4]);
@@ -506,8 +521,8 @@ int port_hook_00EB3C24(ppu_context* c)
 
 static void lan_cell_text(ppu_context* c, uint32_t table, uint32_t row, uint32_t col, const std::string& s)
 {
-    if (row >= vm_read32(table + 0xBC) || col >= vm_read32(table + 0xC0)) return;
-    const uint32_t rows = vm_read32(table + 0x11C);
+    if (row >= vm_read32(table + T_TBL_NROWS) || col >= vm_read32(table + T_TBL_NCOLS)) return;
+    const uint32_t rows = vm_read32(table + T_TBL_ROWS);
     const uint32_t cells = rows ? vm_read32(rows + row * 24u + 0xC) : 0;
     const uint32_t cell = cells ? vm_read32(cells + col * 4u) : 0;
     if (cell < 0x10000u) return;
@@ -553,17 +568,15 @@ int port_hook_0054A4D0(ppu_context* c)
             into->push_back((char)ch);
         }
     }
-    lan_cell_text(c, table, row, 1, mode);
-    lan_cell_text(c, table, row, 3, track);
-    lan_cell_text(c, table, row, 4, "");            /* the developers' "X" */
+    lan_cell_text(c, table, row, T_LAN_COL_MODE, mode);
+    lan_cell_text(c, table, row, T_LAN_COL_TRACK, track);
+    if (T_LAN_COL_BLANK >= 0) lan_cell_text(c, table, row, (uint32_t)T_LAN_COL_BLANK, "");   /* the developers' "X" */
     static std::atomic<int> s_n{0};
     if (lan_info_trace() && s_n.fetch_add(1) < 16)
         std::fprintf(stderr, "[port-net] list row %u: mode \"%s\", track \"%s\", %d player(s)\n", row, mode.c_str(),
                      track.c_str(), (int32_t)vm_read32(rec + LAN_REC_PLAYERS));
     return 1;
 }
-
-#endif /* !PORT_V106 */
 
 #ifdef PORT_V106
 /* ---------------------------------------------------------------------------------------------

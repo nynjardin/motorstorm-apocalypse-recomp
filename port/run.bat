@@ -120,6 +120,9 @@ rem Files of ms3.psarc replaced at read time (menus: docs\reseau.md), the disc i
 rem the patch list made by scripts\psarc_patch.py, when it exists. PORT_PSARC_PATCHES=0 = off.
 if not defined PORT_PSARC_PATCHES if exist "%~dp0psarc_patches.bin" set "PORT_PSARC_PATCHES=%~dp0psarc_patches.bin"
 if defined PORT_V106 if "%PORT_PSARC_PATCHES%"=="%~dp0psarc_patches.bin" set "PORT_PSARC_PATCHES=%~dp0psarc_patches_106.bin"
+rem PORT_QUALITY=max or min (1.06): the same list plus a distance-quality profile (port\psarc_quality_*.json,
+rem scripts\psarc_patch.py; the launcher's "distance quality"). Same rule in port\portable.cpp.
+if defined PORT_V106 if defined PORT_QUALITY if "%PORT_PSARC_PATCHES%"=="%~dp0psarc_patches_106.bin" if exist "%~dp0psarc_patches_106_q%PORT_QUALITY%.bin" set "PORT_PSARC_PATCHES=%~dp0psarc_patches_106_q%PORT_QUALITY%.bin"
 rem PORT_EXE = another build of the port (an A/B exe, the PGO builds on E:: port\build_pgo.bat).
 if not defined PORT_EXE set "PORT_EXE=%~dp0build\MotorStormApocalypse.exe"
 if defined PORT_V106 if "%PORT_EXE%"=="%~dp0build\MotorStormApocalypse.exe" set "PORT_EXE=E:\ms_perf\build106_pgo\MotorStormApocalypse.exe"
