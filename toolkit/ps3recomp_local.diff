@@ -13126,7 +13126,7 @@ index ea2e8351..79856893 100644
 +
 +#endif /* SPU_COHERENCY_H */
 diff --git a/runtime/spu/spu_context.h b/runtime/spu/spu_context.h
-index 400b2ba5..f55eb8a4 100644
+index 400b2ba5..a2f9a42c 100644
 --- a/runtime/spu/spu_context.h
 +++ b/runtime/spu/spu_context.h
 @@ -433,6 +433,12 @@ typedef struct spu_context {
@@ -13182,6 +13182,39 @@ index 400b2ba5..f55eb8a4 100644
  }
  
  /* ---------------------------------------------------------------------------
+@@ -949,6 +970,32 @@ void spu_irqwait_diag(spu_context* ctx);
+ 
+ /* Drain a translated call up to its explicit architectural return PC. */
+ void spu_drain_call(spu_context* ctx, uint32_t return_pc);
++/* Local patch #89: the callee of a lifted brsl nearly always comes back by a
++ * host return (SPU_RET with host_depth > 0): no transfer is pending and pc is
++ * the return pc. spu_drain_call then has nothing to do, but it is a setjmp
++ * function (interrupt frame, everything spilled) called millions of times a
++ * second. Answer that case here; every other one takes the function as
++ * before. Kept for the function: a return pc below 0x4000 (the job manager's
++ * own calls: the end of a job is one of them, and PS3_FTRACE / the job cost
++ * model close their span there), the upper half of the depth guard, and
++ * SPU_JOBSTATS, which counts every call.
++ * g_spu_drain_fast: -1 until spu_drain_call has run once on any thread (it
++ * initializes the gates read here), then 1, or 0 with SPU_DRAIN_FAST=0 or
++ * SPU_JOBSTATS. */
++extern int g_spu_drain_fast;
++static inline void spu_drain_call_fast(spu_context* ctx, uint32_t return_pc)
++{
++    const uint32_t limit = g_spu_depth_guard_limit;
++    if (__builtin_expect(g_spu_drain_fast > 0 && !g_spu_trampoline_fn &&
++                         ((ctx->pc ^ return_pc) & SPU_LS_MASK) == 0 &&
++                         (return_pc & SPU_LS_MASK) >= 0x4000u &&
++                         ctx->host_depth < limit / 2, 1))
++        return;
++    spu_drain_call(ctx, return_pc);
++}
++#ifndef SPU_DRAIN_CALL_NO_FAST
++#define spu_drain_call(ctx, return_pc) spu_drain_call_fast((ctx), (return_pc))
++#endif
+ /* SPU_PCHIST=1: bucket SPU execution by the GPU module's own symbols.
+  *
+  * SPU_VRAMPC showed 3.7M VRAM writes from Host2Local_Body and ZERO from
 diff --git a/runtime/spu/spu_dma.h b/runtime/spu/spu_dma.h
 index 8c4ccaa8..958d8264 100644
 --- a/runtime/spu/spu_dma.h
@@ -13983,18 +14016,21 @@ index 8c4ccaa8..958d8264 100644
   * Tag group synchronization
   * -----------------------------------------------------------------------*/
 diff --git a/runtime/spu/spu_drain.c b/runtime/spu/spu_drain.c
-index 49bc2b94..5bec2c39 100644
+index 49bc2b94..36a301a5 100644
 --- a/runtime/spu/spu_drain.c
 +++ b/runtime/spu/spu_drain.c
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,10 @@
   * gain real bodies in their own milestones. Keeping them as real out-of-line
   * functions (not macros) means the SPU_DRAIN/SPU_RET call sites are already in
   * place -- later milestones only replace the bodies. */
 +#include "ps3emu/ps3_ftrace.h"
++/* Local patch #89: this file defines the function itself; callers get the
++ * inline fast path of spu_context.h in front of it. */
++#define SPU_DRAIN_CALL_NO_FAST 1
  #include "spu_context.h"
  #include "spu_lockstep.h"
  #include <setjmp.h>
-@@ -208,8 +209,9 @@ static void spu_task_launch_slow(spu_context* ctx)
+@@ -208,8 +212,9 @@ static void spu_task_launch_slow(spu_context* ctx)
        if (s_t >= 0 && ctx->image_id == s_t) {
            if (s_from >= 0 && !s_armed &&
                ((uint32_t)ctx->pc & SPU_LS_MASK) == (uint32_t)s_from) s_armed = 1;
@@ -14006,7 +14042,7 @@ index 49bc2b94..5bec2c39 100644
                fprintf(stderr, "[step] pc=0x%05X r1=0x%05X r2=0x%08X r3=0x%08X r4=0x%08X\n",
                        (uint32_t)ctx->pc & SPU_LS_MASK, ctx->gpr[1]._u32[0],
                        ctx->gpr[2]._u32[0], ctx->gpr[3]._u32[0], ctx->gpr[4]._u32[0]);
-@@ -345,6 +347,11 @@ int spu_irq_regs_maybe_restore(spu_context* ctx)
+@@ -345,6 +350,11 @@ int spu_irq_regs_maybe_restore(spu_context* ctx)
          if (ctx->irq_saved) {
              if ((ctx->pc & SPU_LS_MASK) == (ctx->irq_resume_pc & SPU_LS_MASK) &&
                  ctx->int_enable) {
@@ -14018,7 +14054,7 @@ index 49bc2b94..5bec2c39 100644
                  memcpy(ctx->gpr, ctx->irq_gpr, sizeof ctx->irq_gpr);
                  ctx->irq_saved = 0;
                  /* The iret completed below the frame that took the interrupt:
-@@ -425,6 +432,43 @@ void (*spu_take_interrupt(spu_context* ctx,
+@@ -425,6 +435,43 @@ void (*spu_take_interrupt(spu_context* ctx,
          if (--g_sn_defer == 0) g_sn_defer_ctx = 0;
          return tf;
      }
@@ -14062,19 +14098,38 @@ index 49bc2b94..5bec2c39 100644
      const uint8_t* v = ctx->ls;      /* vector word at LS 0, big-endian */
      uint32_t w = ((uint32_t)v[0] << 24) | ((uint32_t)v[1] << 16) |
                   ((uint32_t)v[2] << 8) | v[3];
-@@ -538,8 +582,11 @@ typedef void (*spu_drain_fn)(spu_context*);
+@@ -538,10 +585,30 @@ typedef void (*spu_drain_fn)(spu_context*);
  extern spu_drain_fn spu_lookup(uint32_t addr, int image_id);
  
  
 +extern int g_spu_js_on; void spu_js_note(int kind, uint32_t n);
 +extern int g_spu_jc_on;   /* job cost model, local patch #79 (spu_channels.c) */
++/* Local patch #89, see spu_drain_call_fast in spu_context.h. Decided once the
++ * gate it depends on is read: SPU_JOBSTATS counts every call, so it keeps the
++ * function. (PS3_FTRACE and the job cost model only act on the way out of a
++ * job, whose return pc is in the manager, below 0x4000: the fast path leaves
++ * those calls to the function.) */
++int g_spu_drain_fast = -1;
++static SPU_DRAIN_COLD void spu_drain_fast_init(void)
++{
++    if (g_spu_js_on < 0) return;                 /* not read yet: next call */
++    const char* e = getenv("SPU_DRAIN_FAST");
++    int on = !(e && e[0] == '0' && !e[1]);
++    if (g_spu_js_on != 0) on = 0;
++    if (!on) { fputs("[spu] drain-call fast path off", stderr); fputc(10, stderr); }
++    g_spu_drain_fast = on;
++}
++
  void spu_drain_call(spu_context* ctx, uint32_t return_pc)
  {
 +    if (__builtin_expect(g_spu_js_on != 0, 0)) spu_js_note(3, 0);
      if (__builtin_expect(g_spu_direct < 0, 0)) spu_direct_init();
      spu_depth_guard_check(ctx);
++    if (__builtin_expect(g_spu_drain_fast < 0, 0)) spu_drain_fast_init();
      /* On the way out, the enclosing drain's return pc is the innermost one
-@@ -562,7 +609,8 @@ void spu_drain_call(spu_context* ctx, uint32_t return_pc)
+      * again. It used to be 0 until that drain's next step re-set it, and with
+      * SPU_DIRECT the code after a call can tail-call on for a long while
+@@ -562,7 +629,8 @@ void spu_drain_call(spu_context* ctx, uint32_t return_pc)
       * thread, so resolve it once per drain instead of once per access. */
      void (**const tramp)(spu_context*) = &g_spu_trampoline_fn;
  
@@ -14084,7 +14139,7 @@ index 49bc2b94..5bec2c39 100644
      for (;;) {
          while (*tramp) {
              if (*tramp == spu_indirect_branch &&
-@@ -610,6 +658,20 @@ void spu_drain_call(spu_context* ctx, uint32_t return_pc)
+@@ -610,6 +678,20 @@ void spu_drain_call(spu_context* ctx, uint32_t return_pc)
              uint32_t pc = ctx->pc & SPU_LS_MASK;
              spu_drain_fn fn = ctx->resident_ovl ? spu_lookup(pc, ctx->resident_ovl) : 0;
              if (!fn) fn = spu_lookup(pc, ctx->image_id);
