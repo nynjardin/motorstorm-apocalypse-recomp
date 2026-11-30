@@ -652,8 +652,12 @@ fetch(VERSION_FILE, { cache: "no-store" })
 
 // The background: the game's own picture (PS3_GAME\PIC1.PNG), under a dark veil; plain without it.
 invoke("game_background")
-  .then((bytes) => {
-    document.body.style.setProperty("--backdrop", `url(${URL.createObjectURL(new Blob([bytes], { type: "image/png" }))})`);
+  .then(async (bytes) => {
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    const picture = new Image();        // decoded first: the fade then shows a ready picture
+    picture.src = url;
+    await picture.decode();
+    document.body.style.setProperty("--backdrop", `url(${url})`);
     document.body.classList.add("backdrop");
   })
   .catch(() => {});

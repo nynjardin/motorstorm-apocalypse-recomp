@@ -203,7 +203,14 @@ input.invalid { border-color: var(--bad); }
 .update-alert:hover { filter: brightness(1.2); }
 
 /* --- the game's picture behind the page (PS3_GAME\PIC1.PNG, class set by app.js when it is there) --- */
-body.backdrop {
+/* On a layer of its own, so that it can fade in once decoded (a background cannot). */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  opacity: 0; transition: opacity .7s ease-out;
+}
+body.backdrop { background: transparent; }
+body.backdrop::before {
+  opacity: 1;
   background:
     linear-gradient(180deg, rgba(14, 15, 19, .50), rgba(14, 15, 19, .72)),
     var(--backdrop) center / cover no-repeat;
