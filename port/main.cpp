@@ -130,6 +130,8 @@ unsigned cellGcm_flip_request_count(void);
  * so the frame clock below is backend-agnostic. */
 #if defined(_WIN32)
 extern "C" int  rsx_d3d12_backend_init(uint32_t w, uint32_t h, const char* title);
+extern "C" int (*g_rsx_prewarm_prepare)(void (*progress)(long done, long total));   /* toolkit patch #87 */
+extern "C" int port_game_shaders_prepare(void (*progress)(long done, long total));    /* rpk_shaders.cpp */
 extern "C" void rsx_d3d12_backend_present(void);
 extern "C" int  rsx_d3d12_backend_pump_messages(void);
 #  define rsx_backend_init    rsx_d3d12_backend_init
@@ -454,6 +456,9 @@ static DWORD WINAPI frame_clock(LPVOID)
      * RSX_PSO_ASYNC=0 = on the render thread as before): an object appears a moment late instead of
      * the picture stopping. */
     if (!getenv("RSX_PREWARM")) _putenv_s("RSX_PREWARM", "1");
+    /* The list of every shader program of the game, read from its .rpk packs at the first launch
+     * (port/rpk_shaders.cpp, <shader cache>\game_shaders.bin; PORT_GAME_SHADERS=0 = not built). */
+    g_rsx_prewarm_prepare = port_game_shaders_prepare;
     /* One text per fragment program (toolkit patch #88): texture gamma and sRGB output are per-draw flags
      * instead of compiled variants, so that the programs read from the game's own .rpk files are the
      * ones the race asks for. The title binds its shadow map on unit 13 with one comparison: the
@@ -466,7 +471,7 @@ static DWORD WINAPI frame_clock(LPVOID)
         const bool fr = (l && *l) ? (!_stricmp(l, "fr") || !strcmp(l, "2"))
                                   : PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_FRENCH;
         if (fr) _putenv_s("RSX_PREWARM_LABELS",                      /* UTF-8 */
-                          "Compilation des shaders|Cr\xC3\xA9" "ation des pipelines|Lecture du cache de shaders");
+                          "Compilation des shaders|Cr\xC3\xA9" "ation des pipelines|Lecture du cache de shaders|Lecture des shaders du jeu");
     }
     /* Fragment programs that need their own treatment under a resolution scale, named by address.
      * Set whatever the resolution: the shader variant log (patch #84) keeps the address of a listed
