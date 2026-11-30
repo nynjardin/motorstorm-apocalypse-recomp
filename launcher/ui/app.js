@@ -8,6 +8,7 @@ let settings = null;
 let running = [];
 let playable = false;
 let checks = [];
+let screenSize = "";
 let saveTimer = null;
 
 // The page's text in its two languages (settings.lang: "en", the default, or "fr"). A key is
@@ -48,7 +49,8 @@ const TEXT = {
     picture_title: "Display",
     res: "Picture resolution",
     res_720: "1280 × 720 (HD, as on PS3)",
-    res_help: "The size the game computes its picture at: the larger, the finer the picture (and the more work for the graphics card).",
+    res_help: "The size the game computes its picture at: the larger, the finer the picture (and the more work for the graphics card). Wider than 16:9 (a 21:9 or 32:9 screen): a race fills the whole width and shows more on the sides, the menus and the movies stay 16:9 between black bands. A wide picture needs a powerful PC: more of the track is drawn.",
+    res_screen: "this screen",
     window: "Game window",
     window_size: "A window the size of the picture",
     window_full: "Full screen (borderless)",
@@ -129,7 +131,8 @@ const TEXT = {
     picture_title: "Affichage",
     res: "Résolution de l'image",
     res_720: "1280 × 720 (HD, comme sur PS3)",
-    res_help: "La taille à laquelle le jeu calcule son image : plus elle est grande, plus l'image est fine (et plus la carte graphique travaille).",
+    res_help: "La taille à laquelle le jeu calcule son image : plus elle est grande, plus l'image est fine (et plus la carte graphique travaille). Plus large que le 16:9 (écran 21:9 ou 32:9) : la course occupe toute la largeur et montre plus sur les côtés, les menus et les films restent en 16:9 entre deux bandes noires. Une image large demande une machine musclée : une plus grande partie du circuit est dessinée.",
+    res_screen: "cet écran",
     window: "Fenêtre du jeu",
     window_size: "Fenêtre à la taille de l'image",
     window_full: "Plein écran (sans bordure)",
@@ -499,6 +502,13 @@ function showSettings() {
     $("window").append(o);
   }
   $("window").value = settings.window;
+  if (/^\d+x\d+$/.test(screenSize) && ![...$("res").options].some((o) => o.value === screenSize)) {
+    const o = document.createElement("option");      // the size of the screen the launcher is on
+    o.value = screenSize;
+    o.dataset.custom = "1";
+    o.textContent = `${screenSize.replace("x", " × ")} (${t("res_screen")})`;
+    $("res").append(o);
+  }
   if (settings.res && ![...$("res").options].some((o) => o.value === settings.res)) {
     const o = document.createElement("option");      // a size written by hand in lanceur.json
     o.value = settings.res;
@@ -523,6 +533,7 @@ async function refresh() {
   running = s.running;
   playable = s.playable;
   checks = s.checks;
+  screenSize = s.screen || "";
   showLanguage();
   $("launcher-version").textContent = s.launcher_version;
   showUpdate();

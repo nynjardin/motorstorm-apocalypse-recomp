@@ -25,6 +25,8 @@
 #include <cstring>
 
 #ifdef PORT_V106
+extern "C" int rsx_d3d12_wide_scene(void);      /* toolkit patch #97: the scene fills a wide backbuffer now */
+
 namespace {
 double asked_aspect()
 {
@@ -96,7 +98,11 @@ int port_hook_006626C0(ppu_context* c)
     if (a <= 0.0) return 0;
     static const bool s_trace = [] { const char* e = std::getenv("PORT_ASPECT_TRACE"); return e && *e && *e != '0'; }();
     const double fov = c->fpr[1], ratio = c->fpr[2], r = a / (16.0 / 9.0);
-    const bool ours = ratio > (16.0 / 9.0) * 0.97 && ratio < (16.0 / 9.0) * 1.03 && fov > 0.01 && fov < 3.0;
+    /* Only while the backend shows the scene over the whole width (a race: toolkit patch #97); in the menus
+     * everything stays 16:9 between black bands. PORT_ASPECT_ALWAYS=1: whatever the backend says. */
+    static const bool s_always = [] { const char* e = std::getenv("PORT_ASPECT_ALWAYS"); return e && *e && *e != '0'; }();
+    const bool ours = ratio > (16.0 / 9.0) * 0.97 && ratio < (16.0 / 9.0) * 1.03 && fov > 0.01 && fov < 3.0 &&
+                      (s_always || rsx_d3d12_wide_scene());
     if (s_trace) {
         static std::atomic<unsigned> n{0};
         const unsigned k = n.fetch_add(1, std::memory_order_relaxed);
@@ -113,11 +119,10 @@ int port_hook_005BE690(ppu_context* c)
     const double a = asked_aspect();
     if (a <= 0.0) return 0;
     static const bool s_getter = [] { const char* e = std::getenv("PORT_ASPECT_GETTER"); return e && *e && *e != '0'; }();
-    if (!s_getter) return 0;
     static const LrList s_not("PORT_ASPECT_NOT"), s_only("PORT_ASPECT_ONLY");
     static const bool s_trace = [] { const char* e = std::getenv("PORT_ASPECT_TRACE"); return e && *e && *e != '0'; }();
     const uint32_t lr = (uint32_t)c->lr;
-    const bool wide = s_only.n ? s_only.has(lr) : !s_not.has(lr);
+    const bool wide = s_getter && (s_only.n ? s_only.has(lr) : !s_not.has(lr));
     if (s_trace) trace(lr, wide);
     if (!wide) return 0;
     c->fpr[1] = (double)(float)a;

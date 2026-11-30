@@ -334,6 +334,9 @@ struct Check {
 struct LauncherState {
     folder: String,
     launcher_version: String,
+    /// The size of the screen the launcher is on, "<w>x<h>" in real pixels ("" when unknown): offered
+    /// in the list of picture resolutions.
+    screen: String,
     checks: Vec<Check>,
     playable: bool,
     settings: Settings,
@@ -445,7 +448,14 @@ fn checks(folder: &Path, fr: bool) -> Vec<Check> {
 }
 
 #[tauri::command]
-fn state(launcher: State<Launcher>) -> LauncherState {
+fn state(window: tauri::WebviewWindow, launcher: State<Launcher>) -> LauncherState {
+    let screen = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .map(|m| format!("{}x{}", m.size().width, m.size().height))
+        .unwrap_or_default();
     let checks = checks(&launcher.folder, launcher.settings.lock().unwrap().fr());
     let mut running: Vec<u32> = launcher.games.lock().unwrap().keys().copied().collect();
     running.sort();
@@ -455,6 +465,7 @@ fn state(launcher: State<Launcher>) -> LauncherState {
         folder: launcher.folder.display().to_string(),
         // LAUNCHER_VERSION_AS=<x.y.z>: pretend to be that version (to see the update notice).
         launcher_version: std::env::var("LAUNCHER_VERSION_AS").unwrap_or_else(|_| VERSION.to_string()),
+        screen,
         settings: launcher.settings.lock().unwrap().clone(),
         addresses: addresses(),
         default_ip: default_ip(),

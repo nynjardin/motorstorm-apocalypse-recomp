@@ -483,7 +483,20 @@ static DWORD WINAPI frame_clock(LPVOID)
     if (const char* pr = getenv("PORT_RES"); pr && *pr) {
         int w = 0, h = 0;
         if (sscanf(pr, "%dx%d", &w, &h) == 2 && w >= 640 && h >= 360 && w <= 15360 && h <= 8640) {
-            if (w * 9 > h * 16) w = h * 16 / 9; else h = w * 9 / 16;
+            /* Wider than 16:9 (21:9, 32:9; 1.06 build): the whole size is kept. The 3D scene fills it with
+             * the same vertical field and more on the sides (PORT_ASPECT, port\aspect.cpp), the HUD, the
+             * menus and the movies stay 16:9 in the middle (toolkit patch #97). docs\ecran-large.md.
+             * Narrower (16:10, 4:3): the largest 16:9 size inside, as before. */
+#ifdef PORT_V106
+            const bool wide = w * 9 > h * 16 + h / 8;
+#else
+            const bool wide = false;
+#endif
+            if (wide) {
+                char ar[32];
+                snprintf(ar, sizeof ar, "%d:%d", w & ~1, h & ~1);
+                if (!getenv("PORT_ASPECT")) _putenv_s("PORT_ASPECT", ar);
+            } else if (w * 9 > h * 16) w = h * 16 / 9; else h = w * 9 / 16;
             w &= ~1; h &= ~1;
             char buf[64];
             if (!getenv("RSX_OUT")) { snprintf(buf, sizeof buf, "%dx%d", w, h); _putenv_s("RSX_OUT", buf); }
