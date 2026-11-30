@@ -193,3 +193,23 @@ input.invalid { border-color: var(--bad); }
 }
 .message { flex: 1; color: var(--muted); font-size: 13px; }
 .message.error { color: var(--bad); cursor: pointer; }
+
+/* A newer version exists (app.js, showUpdate): opens the repository's page. */
+.update-alert {
+  padding: 5px 12px; font-size: 12px; font-weight: 600;
+  background: rgba(51, 209, 122, .12); color: var(--ok); border: 1px solid rgba(51, 209, 122, .5);
+  border-radius: 999px;
+}
+.update-alert:hover { filter: brightness(1.2); }
+
+/* --- the game's picture behind the page (PS3_GAME\PIC1.PNG, class set by app.js when it is there) --- */
+body.backdrop {
+  background:
+    linear-gradient(180deg, rgba(14, 15, 19, .50), rgba(14, 15, 19, .72)),
+    var(--backdrop) center / cover no-repeat;
+}
+body.backdrop .topbar { background: linear-gradient(90deg, rgba(31, 21, 3, .88), rgba(21, 23, 29, .62) 45%); backdrop-filter: blur(10px); }
+body.backdrop .sidebar, body.backdrop .bottombar { background: rgba(21, 23, 29, .55); backdrop-filter: blur(10px); }
+body.backdrop .card { background: rgba(27, 30, 38, .68); backdrop-filter: blur(8px); border-color: rgba(255, 255, 255, .09); }
+body.backdrop h1 { text-shadow: 0 2px 10px rgba(0, 0, 0, .8); }
+body.backdrop .lead { color: var(--text); text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }

@@ -23,6 +23,9 @@ use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 const GAME_EXE: &str = "MotorStormApocalypse.exe";
 const DATA: &str = "recomp";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Where a newer version shows (the page compares VERSION with the one in the repository's
+/// launcher/src-tauri/Cargo.toml, ui/app.js): what "open" shows for "maj". Nothing is downloaded.
+const UPDATE_PAGE: &str = "https://github.com/nynjardin/motorstorm-apocalypse-recomp/commits/main";
 /// The languages on the disc (BCES00484), as the codes PS3_LANG takes.
 const GAME_LANGS: [&str; 14] = ["en", "fr", "de", "es", "it", "nl", "pt", "sv", "no", "da", "fi", "ko", "pl", "ru"];
 /// The picture's size when the player chose none (the same default as port/portable.cpp).
@@ -330,7 +333,7 @@ struct Check {
 #[derive(Serialize)]
 struct LauncherState {
     folder: String,
-    launcher_version: &'static str,
+    launcher_version: String,
     checks: Vec<Check>,
     playable: bool,
     settings: Settings,
@@ -450,7 +453,8 @@ fn state(launcher: State<Launcher>) -> LauncherState {
         playable: checks.iter().all(|c| c.ok || !c.needed),
         checks,
         folder: launcher.folder.display().to_string(),
-        launcher_version: VERSION,
+        // LAUNCHER_VERSION_AS=<x.y.z>: pretend to be that version (to see the update notice).
+        launcher_version: std::env::var("LAUNCHER_VERSION_AS").unwrap_or_else(|_| VERSION.to_string()),
         settings: launcher.settings.lock().unwrap().clone(),
         addresses: addresses(),
         default_ip: default_ip(),
@@ -567,6 +571,14 @@ fn game_picture(launcher: State<Launcher>) -> Result<tauri::ipc::Response, Strin
     game_png(&launcher.folder).map(tauri::ipc::Response::new).ok_or_else(|| "no ICON0.PNG".into())
 }
 
+/// The page's background: the game's own PS3_GAME\PIC1.PNG (1920x1080), read from the game folder.
+#[tauri::command]
+fn game_background(launcher: State<Launcher>) -> Result<tauri::ipc::Response, String> {
+    std::fs::read(launcher.folder.join("PS3_GAME").join("PIC1.PNG"))
+        .map(tauri::ipc::Response::new)
+        .map_err(|_| "no PIC1.PNG".into())
+}
+
 /// The window's icon: ICON0.PNG's emblem (its opaque pixels) in the smallest square around it,
 /// as scripts\make_game_icon.ps1 makes the exes' icons. None without the file.
 fn window_icon(folder: &Path) -> Option<tauri::image::Image<'static>> {
@@ -602,7 +614,7 @@ fn window_icon(folder: &Path) -> Option<tauri::image::Image<'static>> {
     Some(tauri::image::Image::new_owned(out, side as u32, side as u32))
 }
 
-/// Shows a place of the game folder: "dossier", "sauvegarde", "journal".
+/// Shows a place of the game folder: "dossier", "sauvegarde", "journal"; "maj": the repository's page.
 #[tauri::command]
 fn open(launcher: State<Launcher>, what: String) -> Result<(), String> {
     let data = launcher.folder.join(DATA);
@@ -626,6 +638,7 @@ fn open(launcher: State<Launcher>, what: String) -> Result<(), String> {
             }
             ("notepad", log)
         }
+        "maj" => ("explorer", PathBuf::from(UPDATE_PAGE)),
         _ => return Err(format!("{} {what}", tr(fr, "Unknown place:", "Lieu inconnu :"))),
     };
     Command::new(program).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
@@ -653,7 +666,7 @@ fn main() {
     };
     tauri::Builder::default()
         .manage(launcher)
-        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture])
+        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background])
         .setup(move |app| {
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(title)

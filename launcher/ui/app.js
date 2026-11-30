@@ -89,6 +89,8 @@ const TEXT = {
     playing: "The game is running…",
     automatic: "Automatic",
     playtime: (time, n) => `Play time: ${time} (${n} session${n > 1 ? "s" : ""})`,
+    update: (v) => `⬆ Version ${v} available`,
+    update_tip: (v, mine) => `A newer version of the port exists (${v}; this one is ${mine}). Click to see what changed. Nothing is downloaded: the game folder is updated by hand.`,
     missing: "Something is missing in the game folder: see the Files section.",
     starting: "The game is starting: the window takes a moment to appear, the title screen comes after about a minute.",
     starting2: (name) => `The second game is starting (player ${name}).`,
@@ -168,6 +170,8 @@ const TEXT = {
     playing: "Le jeu tourne…",
     automatic: "Automatique",
     playtime: (time, n) => `Temps de jeu : ${time} (${n} partie${n > 1 ? "s" : ""})`,
+    update: (v) => `⬆ Version ${v} disponible`,
+    update_tip: (v, mine) => `Une version plus récente du portage existe (${v} ; celle-ci est la ${mine}). Clic : voir ce qui a changé. Rien n'est téléchargé : le dossier du jeu se met à jour à la main.`,
     missing: "Il manque quelque chose dans le dossier du jeu : voir la section Fichiers.",
     starting: "Le jeu démarre : la fenêtre met un moment à s'afficher, l'écran titre arrive après environ une minute.",
     starting2: (name) => `Le deuxième jeu démarre (joueur ${name}).`,
@@ -521,6 +525,7 @@ async function refresh() {
   checks = s.checks;
   showLanguage();
   $("launcher-version").textContent = s.launcher_version;
+  showUpdate();
   $("folder").textContent = s.folder;
   showChecks();
   showSettings();
@@ -616,6 +621,42 @@ listen("partie", async (event) => {
   const clean = code === 0 || code === null;
   message(clean ? t("ended", game, duration(seconds)) : t("stopped", game, duration(seconds), code), !clean);
 });
+
+// A newer version: the version written in the repository's launcher/src-tauri/Cargo.toml (it is raised
+// with each version put in service) against this launcher's. Asked once, the notice opens the
+// repository's page (command "open", "maj"). No network, no answer: no notice.
+const VERSION_FILE = "https://raw.githubusercontent.com/nynjardin/motorstorm-apocalypse-recomp/main/launcher/src-tauri/Cargo.toml";
+let latest = "";
+function newer(a, b) {       // "0.10.0" over "0.9.3"
+  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+function showUpdate() {
+  const mine = $("launcher-version").textContent;
+  const show = !!latest && !!mine && newer(latest, mine);
+  $("update-alert").hidden = !show;
+  if (show) {
+    $("update-alert").textContent = t("update", latest);
+    $("update-alert").title = t("update_tip", latest, mine);
+  }
+}
+$("update-alert").addEventListener("click", () => invoke("open", { what: "maj" }).catch((e) => message(String(e), true)));
+fetch(VERSION_FILE, { cache: "no-store" })
+  .then((r) => (r.ok ? r.text() : ""))
+  .then((text) => {
+    latest = (/^version\s*=\s*"(\d+\.\d+\.\d+)"/m.exec(text) || [])[1] || "";
+    showUpdate();
+  })
+  .catch(() => {});
+
+// The background: the game's own picture (PS3_GAME\PIC1.PNG), under a dark veil; plain without it.
+invoke("game_background")
+  .then((bytes) => {
+    document.body.style.setProperty("--backdrop", `url(${URL.createObjectURL(new Blob([bytes], { type: "image/png" }))})`);
+    document.body.classList.add("backdrop");
+  })
+  .catch(() => {});
 
 // The logo: the game's own emblem (PS3_GAME\ICON0.PNG, read from the game folder); "MS" without it.
 invoke("game_picture")
