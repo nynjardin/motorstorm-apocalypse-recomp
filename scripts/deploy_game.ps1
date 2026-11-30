@@ -92,6 +92,8 @@ Put $patches106 (Join-Path $data 'psarc_patches.bin')
 foreach ($q in 'max', 'min') {
     Put (Join-Path $repo "port\psarc_patches_106_q$q.bin") (Join-Path $data "psarc_patches_q$q.bin")
 }
+# Xbox button pictograms (launcher: "Button pictograms", PORT_PAD_GLYPHS=xbox; scripts\make_pad_glyphs.py).
+Put (Join-Path $repo 'port\pad_glyphs_xbox.bin') (Join-Path $data 'pad_glyphs_xbox.bin')
 Put (Join-Path $repo 'work\firmware\libsre\libsre_image.bin') (Join-Path $data 'libsre_image.bin')
 if (-not $NoData) {
     Seed (Join-Path $repo 'port\gamedata') (Join-Path $data 'save')

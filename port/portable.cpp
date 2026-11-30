@@ -197,6 +197,8 @@ struct Portable {
                 list = data + "\\psarc_patches_q" + q + ".bin";
             if (exists(list)) env_default("PORT_PSARC_PATCHES", list);
         }
+        /* PORT_PAD_GLYPHS=xbox (the launcher's "button pictograms") reads this table: port\pad_glyphs.cpp. */
+        if (exists(data + "\\pad_glyphs_xbox.bin")) env_default("PORT_PAD_GLYPHS_FILE", data + "\\pad_glyphs_xbox.bin");
 #ifdef PORT_V106
         /* What port\run.bat sets for the 1.06 build: BootCheck must report the PATCH attribute or the update's archives
          * are never mounted (toolkit patch #75); the virtual camera makes the 1.06 boot stall (PlayStation Move / Eye code). */

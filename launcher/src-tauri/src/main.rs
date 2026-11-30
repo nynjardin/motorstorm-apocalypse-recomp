@@ -52,6 +52,8 @@ struct Settings {
     quality: String,
     /// The game's movies (logos, intro, Festival): false = PORT_PLAY_VIDEOS=0, a short clip instead.
     movies: bool,
+    /// Button pictograms (PORT_PAD_GLYPHS): "" = PlayStation (the game's own), "xbox".
+    glyphs: String,
     /// Two games on this PC (tests): each is its own loopback address.
     local_test: bool,
     /// The Dev section: the game's variables that are NOT at their default (NAME -> value). The
@@ -93,6 +95,7 @@ impl Default for Settings {
             window: String::new(),
             quality: String::new(),
             movies: true,
+            glyphs: String::new(),
             local_test: false,
             dev: BTreeMap::new(),
             rsx_async: true,
@@ -247,6 +250,9 @@ impl Settings {
         }
         if !self.movies {
             set("PORT_PLAY_VIDEOS", "0");
+        }
+        if self.glyphs == "xbox" {
+            set("PORT_PAD_GLYPHS", "xbox");
         }
         for (name, value) in &self.dev {
             if valid_variable_name(name) {

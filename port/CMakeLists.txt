@@ -209,6 +209,7 @@ add_executable(${PROJECT_NAME}
     movie_trace.cpp     # MOVIE_TRACE: in-memory trace of the title's movie player (docs/hle.md "Real movies")
     psarc_patch.cpp     # replacement of files inside ms3.psarc at read time (scripts/psarc_patch.py)
     rpk_shaders.cpp     # every shader program of the game read from its .rpk packs, for the launch-time compile (toolkit #87)
+    pad_glyphs.cpp      # PORT_PAD_GLYPHS=xbox: Xbox button pictograms (scripts/make_pad_glyphs.py, toolkit #93)
     portable.cpp        # no argument = the exe at the root of the game folder (docs/lanceur.md)
     libsre_lle.cpp
     spu_ms_overlays.c   # scripts/lift_ms_plugins.py: Multistream plugin banks (LS 0x37000)

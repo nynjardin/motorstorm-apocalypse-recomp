@@ -63,6 +63,10 @@ const TEXT = {
     quality_min: "Minimum everywhere",
     quality_help: "How far objects, vehicles and shadows stay drawn and detailed, and whether the game may lower its resolution and particles when a frame is slow. Maximum (experimental): much less pop-in, but it needs a powerful PC, above all a fast processor; the heaviest circuits drop under 30 frames per second otherwise. Minimum: the settings of the four-player split screen.",
     movies: "Play the game's movies (logos, introduction, Festival)",
+    glyphs: "Button pictograms",
+    glyphs_ps: "PlayStation (as on PS3)",
+    glyphs_xbox: "Xbox",
+    glyphs_help: "The buttons the game shows in its menus and in a race: choose the ones printed on your controller.",
     dev_title: "Dev",
     dev_lead: "Settings to find the cause of a problem or to measure. Leave them as they are to play: each one shows its default, and a changed one is marked.",
     dev_cat_more: "More variables",
@@ -134,6 +138,10 @@ const TEXT = {
     quality_min: "Tout au minimum",
     quality_help: "Jusqu'où les objets, les véhicules et les ombres restent affichés et détaillés, et si le jeu peut baisser sa résolution et ses particules quand une image est lente. Maximum (expérimental) : beaucoup moins d'apparitions soudaines, mais il demande une machine musclée, surtout un processeur rapide ; sinon les circuits les plus lourds passent sous 30 images par seconde. Minimum : les réglages de l'écran partagé à quatre.",
     movies: "Jouer les films du jeu (logos, introduction, Festival)",
+    glyphs: "Pictogrammes des boutons",
+    glyphs_ps: "PlayStation (comme sur PS3)",
+    glyphs_xbox: "Xbox",
+    glyphs_help: "Les boutons que le jeu montre dans ses menus et en course : choisis ceux qui sont imprimés sur ta manette.",
     dev_title: "Dev",
     dev_lead: "Des réglages pour trouver la cause d'un problème ou pour mesurer. Pour jouer, les laisser tels quels : chacun montre sa valeur par défaut, et un réglage changé est signalé.",
     dev_cat_more: "Variables supplémentaires",
@@ -489,6 +497,7 @@ function showSettings() {
   $("res").value = settings.res;
   $("quality").value = settings.quality || "";
   $("movies").checked = settings.movies !== false;
+  $("glyphs").value = settings.glyphs || "";
   $("extra").value = settings.extra;
   showDev();
   $("playtime").textContent = settings.sessions ? t("playtime", duration(settings.seconds), settings.sessions) : "";
@@ -523,6 +532,7 @@ function readPage() {
   settings.res = $("res").value;
   settings.quality = $("quality").value;
   settings.movies = $("movies").checked;
+  settings.glyphs = $("glyphs").value;
   settings.extra = $("extra").value;
   // settings.dev and settings.local_test are kept up to date by the Dev section itself.
 }
@@ -564,7 +574,7 @@ async function play(instance) {
 }
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "movies"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "movies", "glyphs"])
   $(id).addEventListener("change", saveNow);
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).
