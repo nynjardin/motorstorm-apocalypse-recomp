@@ -48,6 +48,14 @@ the game and the firmware of your own console to use it.
 What is not here, and never will be: the decrypted `EBOOT`, the translated code (`work/`), the
 SPU images, extracted or modified game files, firmware files, the compiled exe.
 
+## Releases
+
+The [releases](https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases) hold
+`Launcher.exe` only (built with `launcher\build_public.bat`: our own icon, nothing of the game in
+it), next to the sources of the same version. **The game's exe is not published and will not be**:
+it is the game's own code, translated, and it belongs to its owners. You build it yourself from
+your own disc with the steps below; the launcher then tells you what is missing in the game folder.
+
 ## What you need to rebuild it
 
 - Windows 10 or 11, 64-bit, a Direct3D 12 graphics card, a CPU with AVX2 and FMA.
