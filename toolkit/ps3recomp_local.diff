@@ -795,17 +795,17 @@ index 8b002ffe..07dc0a54 100644
      WSADATA wsa;
      char hostname[256];
 diff --git a/libs/network/sysNet.c b/libs/network/sysNet.c
-index 87595f37..97009e39 100644
+index 87595f37..271f737a 100644
 --- a/libs/network/sysNet.c
 +++ b/libs/network/sysNet.c
-@@ -380,9 +380,62 @@ int32_t sys_net_bnet_close(int32_t s)
+@@ -380,6 +380,117 @@ int32_t sys_net_bnet_close(int32_t s)
      }
      host_closesocket(s_sockets[s].host_fd);
      s_sockets[s].in_use = 0;
 +    if (net_trace()) { static int n = 0; if (n < 40) { n++; printf("[sys_net] close(%d)%s", s, "\n"); } }
-     return 0;
- }
- 
++    return 0;
++}
++
 +/* PS3_NET_IP=<a.b.c.d> and PS3_NET_PEERS=<ip>[,<ip>...] (MotorStorm port, local patch #62).
 + *  - PS3_NET_IP: the one local address of this instance. cellNetCtl reports it (cellNetCtl.c; the
 + *    default there is the first address of the host name, which was a VPN adapter on the
@@ -858,10 +858,65 @@ index 87595f37..97009e39 100644
 +    return s_n;
 +}
 +
- int32_t sys_net_bnet_bind(int32_t s, const sys_net_sockaddr* addr, uint32_t addrlen)
- {
-     (void)addrlen;
-@@ -414,11 +467,41 @@ int32_t sys_net_bnet_bind(int32_t s, const sys_net_sockaddr* addr, uint32_t addr
++/* Local patch #100 (MotorStorm port, 2026-12-03): a LAN broadcast the host refuses.
++ * A player on a VPN (10.37.x.x/16, the same network as everyone else) had every sendto to
++ * 255.255.255.255 refused with WSAEADDRNOTAVAIL (10049): Windows sends the limited broadcast
++ * through the best-metric interface, and the socket's source address (PS3_NET_IP, the VPN card)
++ * is not on it. MotorStorm: Apocalypse took that as a network failure ("Problème de
++ * communication avec le serveur") as soon as its multiplayer menu opened. The broadcast then
++ * goes to the directed broadcast of the socket's own network (address | ~netmask), which the
++ * routing table sends out of the right card; after one such refusal every later broadcast goes
++ * there directly. PS3_NET_BROADCAST=<a.b.c.d> forces that address for every broadcast. */
++static int bcast_refused(void)
++{
++#ifdef _WIN32
++    const int e = WSAGetLastError();
++    return e == WSAEADDRNOTAVAIL || e == WSAENETUNREACH || e == WSAEHOSTUNREACH;
++#else
++    return errno == EADDRNOTAVAIL || errno == ENETUNREACH || errno == EHOSTUNREACH;
++#endif
++}
++static uint32_t bcast_forced(void)               /* PS3_NET_BROADCAST, network order; 0 = unset */
++{
++    static int s_init = 0;
++    static uint32_t s_ip = 0;
++    if (!s_init) {
++        const char* e = getenv("PS3_NET_BROADCAST");
++        if (e && *e) {
++            struct in_addr in;
++            if (inet_pton(AF_INET, e, &in) == 1) s_ip = in.s_addr;
++            printf("[sys_net] PS3_NET_BROADCAST=%s%s%s", e, s_ip ? "" : " (not an IPv4 address, ignored)", "\n");
++        }
++        s_init = 1;
++    }
++    return s_ip;
++}
++/* The directed broadcast of the network the socket is bound to; 0 when not found. */
++static uint32_t bcast_directed(host_socket_t fd)
++{
++    struct sockaddr_in me;
++    socklen_t len = sizeof(me);
++    memset(&me, 0, sizeof(me));
++    if (getsockname(fd, (struct sockaddr*)&me, &len) == HOST_SOCKET_ERROR) return 0;
++    uint32_t ip = me.sin_addr.s_addr;
++    if (ip == htonl(INADDR_ANY)) ip = net_fixed_ip();
++    if (!ip) return 0;
++#ifdef _WIN32
++    INTERFACE_INFO list[32];
++    DWORD bytes = 0;
++    if (WSAIoctl(fd, SIO_GET_INTERFACE_LIST, NULL, 0, list, sizeof(list), &bytes, NULL, NULL) != 0)
++        return 0;
++    const int n = (int)(bytes / sizeof(INTERFACE_INFO));
++    for (int i = 0; i < n; i++) {
++        if (list[i].iiAddress.AddressIn.sin_addr.s_addr != ip) continue;
++        const uint32_t mask = list[i].iiNetmask.AddressIn.sin_addr.s_addr;
++        return mask ? (ip | ~mask) : 0;
++    }
++#endif
+     return 0;
+ }
+ 
+@@ -414,11 +525,41 @@ int32_t sys_net_bnet_bind(int32_t s, const sys_net_sockaddr* addr, uint32_t addr
  #endif
          }
      }
@@ -904,13 +959,15 @@ index 87595f37..97009e39 100644
          a.sin_port = 0;
          if (bind(s_sockets[s].host_fd, (struct sockaddr*)&a, sizeof(a)) == HOST_SOCKET_ERROR)
              return host_fail();
-@@ -623,6 +706,20 @@ int32_t sys_net_bnet_sendto(int32_t s, const void* buf, uint32_t len, int32_t fl
+@@ -623,9 +764,55 @@ int32_t sys_net_bnet_sendto(int32_t s, const void* buf, uint32_t len, int32_t fl
                                               (const uint8_t*)&a.sin_addr, ntohs(a.sin_port)))
          return (int32_t)len;   /* went through psnr's relay */
      if (would_block(s, flags, POLLOUT)) return fail(SYS_NET_EWOULDBLOCK);
 +    /* A broadcast also goes to each PS3_NET_PEERS address (local patch #62); from a loopback
 +     * PS3_NET_IP there is no broadcast to send at all. */
-+    if (a.sin_addr.s_addr == htonl(INADDR_BROADCAST)) {
++    const int bcast = a.sin_addr.s_addr == htonl(INADDR_BROADCAST);
++    int peer_ok = 0;
++    if (bcast) {
 +        uint32_t peers[16];
 +        const int np = net_peers(peers);
 +        for (int i = 0; i < np; i++) {
@@ -919,12 +976,45 @@ index 87595f37..97009e39 100644
 +            int pn = sendto(s_sockets[s].host_fd, GUEST_PTR(EA(buf), const char*), (int)len, PS3_NET_HOST_SEND_FLAGS,
 +                            (struct sockaddr*)&p, sizeof(p));
 +            if (net_trace()) trace("sendto", s, pn, &p);
++            if (pn != HOST_SOCKET_ERROR) peer_ok = 1;
 +        }
 +        if (np && (ntohl(net_fixed_ip()) >> 24) == 127) return (int32_t)len;
 +    }
++    /* #100: a broadcast the host refused once goes to the network's own broadcast address. */
++    static uint32_t s_bcast_to = 0;              /* network order; 0 = 255.255.255.255 still works */
++    if (bcast && bcast_forced()) s_bcast_to = bcast_forced();
++    if (bcast && s_bcast_to) a.sin_addr.s_addr = s_bcast_to;
      int n = sendto(s_sockets[s].host_fd, GUEST_PTR(EA(buf), const char*), (int)len, PS3_NET_HOST_SEND_FLAGS,
                     (struct sockaddr*)&a, sizeof(a));
      if (net_trace()) trace("sendto", s, n, &a);
++    if (n == HOST_SOCKET_ERROR && bcast && !s_bcast_to && bcast_refused()) {
++#ifdef _WIN32
++        const int err = WSAGetLastError();
++#else
++        const int err = errno;
++#endif
++        const uint32_t d = bcast_directed(s_sockets[s].host_fd);
++        char ip[16] = "-";
++        struct in_addr din;
++        din.s_addr = d;
++        if (d) ip_str(&din, ip);
++        if (d) printf("[sys_net] broadcast to 255.255.255.255 refused (host error %d): sent to %s from now on%s",
++                      err, ip, "\n");
++        else   printf("[sys_net] broadcast to 255.255.255.255 refused (host error %d), no network broadcast "
++                      "address found (PS3_NET_BROADCAST sets one)%s", err, "\n");
++        if (d) {
++            s_bcast_to = d;
++            a.sin_addr.s_addr = d;
++            n = sendto(s_sockets[s].host_fd, GUEST_PTR(EA(buf), const char*), (int)len, PS3_NET_HOST_SEND_FLAGS,
++                       (struct sockaddr*)&a, sizeof(a));
++            if (net_trace()) trace("sendto", s, n, &a);
++        }
++    }
++    /* What the PS3_NET_PEERS addresses received is enough: no error for the title. */
++    if (n == HOST_SOCKET_ERROR && peer_ok) return (int32_t)len;
+     return n == HOST_SOCKET_ERROR ? host_fail() : n;
+ }
+ 
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
 index b09220e2..2e8fa4f3 100644
 --- a/libs/spurs/cellSpurs.c
