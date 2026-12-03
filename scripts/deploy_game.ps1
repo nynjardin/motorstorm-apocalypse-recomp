@@ -13,7 +13,8 @@
 #     DLLs beside them (msvcp140, vcruntime140, vcruntime140_1), recomp\psarc_patches.bin,
 #     recomp\libsre_image.bin, recomp\EBOOT.elf;
 #   - what belongs to the player is copied ONLY WHEN ABSENT, from where port\run.bat keeps it:
-#     recomp\save (port\gamedata), recomp\dev_hdd0 and dev_hdd1 (the title's HDD cache, 1.2 GB:
+#     Save\ beside the exe (port\gamedata; not when an old recomp\save is there: the exe moves that one
+#     there itself at its next launch), recomp\dev_hdd0 and dev_hdd1 (the title's HDD cache, 1.2 GB:
 #     without the copy the first boot rebuilds it; the update's archives are left out of that copy and
 #     put separately), recomp\shader_cache, recomp\dev_flash (firmware files of the RPCS3 install).
 #     -NoData skips this second group (the six archives are always checked).
@@ -96,7 +97,8 @@ foreach ($q in 'max', 'min') {
 Put (Join-Path $repo 'port\pad_glyphs_xbox.bin') (Join-Path $data 'pad_glyphs_xbox.bin')
 Put (Join-Path $repo 'work\firmware\libsre\libsre_image.bin') (Join-Path $data 'libsre_image.bin')
 if (-not $NoData) {
-    Seed (Join-Path $repo 'port\gamedata') (Join-Path $data 'save')
+    # The save sits beside the exe, outside recomp\ (since 2026-12-04); the exe itself moves an old recomp\save there.
+    if (-not (Test-Path -LiteralPath (Join-Path $data 'save'))) { Seed (Join-Path $repo 'port\gamedata') (Join-Path $GameDir 'Save') }
     Seed 'F:\Jeux\PS3\_recomp\BCES00484\dev_hdd0' (Join-Path $data 'dev_hdd0') @('ms3patchv01*.psarc')
     Seed 'F:\Jeux\PS3\_recomp\BCES00484\dev_hdd1' (Join-Path $data 'dev_hdd1')
     Seed 'F:\Jeux\PS3\_recomp\BCES00484\shader_cache' (Join-Path $data 'shader_cache')
@@ -123,8 +125,9 @@ $readme = @(
     'Both must stay at the root of the game folder, beside PS3_GAME, with msvcp140.dll,',
     'vcruntime140.dll and vcruntime140_1.dll (the Visual C++ runtime the game needs).',
     '',
-    'This recomp folder holds everything the port adds to the game; the disc (PS3_GAME) is never modified.',
-    '  save\                 the game''s save',
+    'The game''s save and trophies are in the Save folder beside the exe (not in recomp): to keep, or to leave out of a copy.',
+    '',
+    'This recomp folder holds everything else the port adds to the game; the disc (PS3_GAME) is never modified.',
     '  dev_hdd0\, dev_hdd1\   the cache the game builds the first time it runs (may be deleted: it is rebuilt)',
     '  shader_cache\         shaders already compiled (same)',
     '  run.log               what the game wrote the last time it ran (run.prev.log: the time before)',
@@ -148,8 +151,9 @@ $readme = @(
     'Les deux doivent rester a la racine du dossier du jeu, a cote de PS3_GAME, avec msvcp140.dll,',
     'vcruntime140.dll et vcruntime140_1.dll (le runtime Visual C++ dont le jeu a besoin).',
     '',
-    'Ce dossier recomp contient tout ce que le portage ajoute au jeu ; le disque (PS3_GAME) n''est jamais modifie.',
-    '  save\                 la sauvegarde du jeu',
+    'La sauvegarde et les trophees sont dans le dossier Save a cote de l''exe (pas dans recomp) : a garder, ou a exclure d''une copie.',
+    '',
+    'Ce dossier recomp contient tout le reste de ce que le portage ajoute au jeu ; le disque (PS3_GAME) n''est jamais modifie.',
     '  dev_hdd0\, dev_hdd1\   le cache que le jeu construit a son premier lancement (peut etre supprime : il le refait)',
     '  shader_cache\         shaders deja compiles (idem)',
     '  run.log               ce que le jeu a ecrit a son dernier lancement (run.prev.log : celui d''avant)',

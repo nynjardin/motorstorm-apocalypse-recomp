@@ -9,7 +9,9 @@
  *   <game>\recomp\dev_hdd0\game\BLES00000\USRDIR\ms3patchv0101..0106.psarc   (PORT_V106 build only)
  *   <game>\recomp\settings.ini       NAME=value lines written by the launcher (optional)
  *   <game>\recomp\psarc_patches.bin, libsre_image.bin, dev_flash\   what port\run.bat points at
- *   <game>\recomp\save\, dev_hdd0\, dev_hdd1\, shader_cache\, run.log   what the game writes
+ *   <game>\recomp\dev_hdd0\, dev_hdd1\, shader_cache\, run.log   what the game writes
+ *   <game>\Save\                     the player's save and trophies (PS3_GAMEDATA_ROOT), outside recomp\ so
+ *                                    that it can be left out of a copy of the game's files
  *
  * Every path is relative to the exe: the folder can be moved or copied to another PC as it is.
  * With arguments (port\run.bat: <ELF> <VFS root>) nothing here applies.
@@ -157,18 +159,31 @@ struct Portable {
         read_settings(data + "\\settings.ini");
 
         const int inst = std::atoi(env_get("PORT_INSTANCE").c_str());
-        std::string hdd = data, save = data + "\\save", log = data + "\\run.log";
+        /* The player's save sits beside the exe (<game>\Save), outside recomp\, so that it can be left out of
+         * a copy of the game's files (user, 2026-12-04). Up to then it was recomp\save: the first launch MOVES
+         * it there (asked by the user: no copy may stay in recomp\); a copy only if the rename fails. A
+         * missing Save is created below (create_directories). */
+        const std::string save1 = root + "\\Save";
+        {
+            std::error_code ec;
+            namespace fs = std::filesystem;
+            if (!fs::exists(save1, ec) && fs::exists(data + "\\save", ec)) {
+                fs::rename(data + "\\save", save1, ec);
+                if (ec) fs::copy(data + "\\save", save1, fs::copy_options::recursive, ec);
+            }
+        }
+        std::string hdd = data, save = save1, log = data + "\\run.log";
         if (inst >= 2) {
             const std::string n = std::to_string(inst);
             hdd = data + "\\p" + n;
-            save = data + "\\save_p" + n;
+            save = data + "\\save_p" + n;           /* test instances: not the player's, they stay in recomp\ */
             log = data + "\\run_p" + n + ".log";
             env_default("PS3_TITLE", "ps3recomp P" + n);
             env_default("PAD_FILE", env_get("TEMP") + "\\motorstorm_pad" + n + ".txt");
             std::error_code ec;                     /* first use: start from instance 1's save and cache */
             namespace fs = std::filesystem;
-            if (!fs::exists(save, ec) && fs::exists(data + "\\save", ec))
-                fs::copy(data + "\\save", save, fs::copy_options::recursive, ec);
+            if (!fs::exists(save, ec) && fs::exists(save1, ec))
+                fs::copy(save1, save, fs::copy_options::recursive, ec);
             if (!fs::exists(hdd, ec)) {
                 fs::create_directories(hdd, ec);
                 for (const char* d : { "\\dev_hdd0", "\\dev_hdd1" })

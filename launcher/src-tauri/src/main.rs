@@ -657,7 +657,7 @@ fn open(launcher: State<Launcher>, what: String) -> Result<(), String> {
     let (program, path) = match what.as_str() {
         "dossier" => ("explorer", launcher.folder.clone()),
         "sauvegarde" => {
-            let save = data.join("save");
+            let save = launcher.folder.join("Save");     // beside the exe, outside recomp\ (since 2026-12-04)
             std::fs::create_dir_all(&save).map_err(|e| e.to_string())?;
             ("explorer", save)
         }
