@@ -1,12 +1,14 @@
 //! MotorStorm: Apocalypse launcher -- a portable launcher for the PC port.
 //!
 //! It sits at the root of the game folder, beside MotorStormApocalypse.exe and PS3_GAME, and
-//! writes nothing outside that folder: its settings (recomp/lanceur.json), the web view's data
-//! (recomp/.lanceur-webview) and what it hands to the game (recomp/settings.ini).
+//! writes nothing outside that folder: its settings (Save/lanceur.json), the web view's data
+//! (Save/.lanceur-webview), what it hands to the game (Save/settings.ini) and the game's log
+//! (Save/run.log). Save, beside the exe, holds what concerns this player only (the game's save
+//! too): a copy of the game can leave it out; recomp holds the game's own files.
 //!
 //! The contract with the game (port/portable.cpp, docs/lanceur.md): the exe started without
 //! arguments finds everything relative to itself; its settings are environment variables, taken
-//! from its environment first, then from recomp/settings.ini (NAME=value lines), then from its
+//! from its environment first, then from Save/settings.ini (NAME=value lines), then from its
 //! own defaults. The launcher writes that file (so a double click on the exe plays with the
 //! same settings) and passes the same variables to the game it starts.
 
@@ -22,6 +24,39 @@ use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 const GAME_EXE: &str = "MotorStormApocalypse.exe";
 const DATA: &str = "recomp";
+/// What concerns this player only, made again when missing (since 2026-12-04; recomp before).
+const USER: &str = "Save";
+
+/// Moves to Save what older folders kept in recomp for this player only (the game's exe does the
+/// same, port/portable.cpp move_user_files): the content of recomp/save (save, trophies),
+/// save_p<n>, run*.log, lanceur.json, settings.ini, .lanceur-webview. One entry at a time, never
+/// over one already in Save; nothing is deleted (a rename that fails leaves the entry, the game's
+/// exe then copies it). Only in a game folder (recomp there).
+fn move_user_files(folder: &Path) {
+    let (data, user) = (folder.join(DATA), folder.join(USER));
+    if !data.is_dir() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(&user);
+    let entries = |dir: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(dir).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default()
+    };
+    let old_save = data.join("save");
+    let mut list = entries(&old_save);
+    list.extend(entries(&data).into_iter().filter(|p| {
+        let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        (n.starts_with("run") && n.ends_with(".log") && n.len() > 4)
+            || n.starts_with("save_p")
+            || matches!(n, "lanceur.json" | "settings.ini" | ".lanceur-webview")
+    }));
+    for from in list {
+        let to = user.join(from.file_name().unwrap_or_default());
+        if !to.exists() {
+            let _ = std::fs::rename(&from, &to);
+        }
+    }
+    let _ = std::fs::remove_dir(&old_save); // only when empty
+}
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Where a newer version shows (the page compares VERSION with the one in the repository's
 /// launcher/src-tauri/Cargo.toml, ui/app.js): what "open" shows for "maj". Nothing is downloaded.
@@ -150,7 +185,9 @@ impl Settings {
     }
 
     fn load(folder: &Path) -> Settings {
-        let mut s: Settings = std::fs::read_to_string(folder.join(DATA).join("lanceur.json"))
+        // In recomp when it could not be moved to Save (move_user_files).
+        let mut s: Settings = std::fs::read_to_string(folder.join(USER).join("lanceur.json"))
+            .or_else(|_| std::fs::read_to_string(folder.join(DATA).join("lanceur.json")))
             .ok()
             .and_then(|text| serde_json::from_str(text.trim_start_matches('\u{feff}')).ok())
             .unwrap_or_default();
@@ -174,7 +211,7 @@ impl Settings {
     }
 
     fn save(&self, folder: &Path) -> Result<(), String> {
-        let data = folder.join(DATA);
+        let data = folder.join(USER);
         std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
         let text = serde_json::to_string_pretty(self).expect("settings as JSON");
         std::fs::write(data.join("lanceur.json"), text).map_err(|e| e.to_string())?;
@@ -534,7 +571,8 @@ fn play(app: tauri::AppHandle, launcher: State<Launcher>, instance: u32) -> Resu
     settings.save(&launcher.folder)?;
     // The game's log: its stdout and stderr, as port\run.bat's redirection. Opened here (shared:
     // it can be read while the game runs) and handed over; the previous one is kept once.
-    let data = launcher.folder.join(DATA);
+    let data = launcher.folder.join(USER);
+    std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
     let stem = if instance >= 2 { format!("run_p{instance}") } else { "run".to_string() };
     let log_path = data.join(format!("{stem}.log"));
     let _ = std::fs::rename(&log_path, data.join(format!("{stem}.prev.log")));
@@ -550,7 +588,7 @@ fn play(app: tauri::AppHandle, launcher: State<Launcher>, instance: u32) -> Resu
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: the game logs to recomp\run.log
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: the game logs to Save\run.log
     }
     let child = command.spawn().map_err(|e| format!("{GAME_EXE} : {e}"))?;
     launcher.games.lock().unwrap().insert(instance, child);
@@ -652,17 +690,16 @@ fn window_icon(folder: &Path) -> Option<tauri::image::Image<'static>> {
 /// Shows a place of the game folder: "dossier", "sauvegarde", "journal"; "maj": the repository's page.
 #[tauri::command]
 fn open(launcher: State<Launcher>, what: String) -> Result<(), String> {
-    let data = launcher.folder.join(DATA);
+    let user = launcher.folder.join(USER);
     let fr = launcher.settings.lock().unwrap().fr();
     let (program, path) = match what.as_str() {
         "dossier" => ("explorer", launcher.folder.clone()),
         "sauvegarde" => {
-            let save = launcher.folder.join("Save");     // beside the exe, outside recomp\ (since 2026-12-04)
-            std::fs::create_dir_all(&save).map_err(|e| e.to_string())?;
-            ("explorer", save)
+            std::fs::create_dir_all(&user).map_err(|e| e.to_string())?;
+            ("explorer", user)
         }
         "journal" => {
-            let log = data.join("run.log");
+            let log = user.join("run.log");
             if !log.exists() {
                 return Err(tr(
                     fr,
@@ -686,8 +723,9 @@ fn main() {
         .unwrap_or_else(|| PathBuf::from("."));
     // The web view's data beside the game (portable); in a folder that is not a game's, in the
     // temporary directory, so that a misplaced launcher leaves nothing behind.
+    move_user_files(&folder);
     let webview = if folder.join("PS3_GAME").exists() || folder.join(DATA).exists() {
-        folder.join(DATA).join(".lanceur-webview")
+        folder.join(USER).join(".lanceur-webview")
     } else {
         std::env::temp_dir().join("lanceur-motorstorm-webview")
     };

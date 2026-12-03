@@ -5,7 +5,8 @@
 # port looks for them (docs\hle.md "Re-encoded movies"). About 7.5 GB instead of ~21.
 # The game folder must hold the CURRENT exe first (scripts\deploy_game.ps1): only an exe of
 # 2026-11-27 or later plays recomp\video. Nothing is written or deleted in the source folder; -Out must
-# not exist yet. Not copied: ui\video, *.zip at the root (the archive of the dump), recomp\run.log.
+# not exist yet. Not copied: ui\video, *.zip at the root (the archive of the dump), recomp\run.log, Save\ (this
+# player's save, settings and logs: the copy makes its own, since 2026-12-04).
 # -WhatIf lists the sizes and stops.
 param(
     [Parameter(Mandatory = $true)][string]$Out,
@@ -23,6 +24,7 @@ $files = Get-ChildItem -LiteralPath $GameDir -Recurse -File -Force | Where-Objec
     -not $_.FullName.StartsWith($skipDir, [StringComparison]::OrdinalIgnoreCase) -and
     -not ($_.DirectoryName -eq $GameDir -and $_.Extension -eq '.zip') -and
     -not $_.FullName.StartsWith((Join-Path $GameDir 'recomp\video'), [StringComparison]::OrdinalIgnoreCase) -and
+    -not $_.FullName.StartsWith((Join-Path $GameDir 'Save\'), [StringComparison]::OrdinalIgnoreCase) -and
     $_.Name -ne 'run.log' }
 $gb = ($files | Measure-Object Length -Sum).Sum / 1GB
 $vgb = ($movies | Measure-Object Length -Sum).Sum / 1GB

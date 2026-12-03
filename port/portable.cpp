@@ -7,23 +7,24 @@
  *                                    PORT_V106 build (the one the player's folder holds since 2026-11-28) the EBOOT of
  *                                    the 1.06 update, and the update's data archives are required:
  *   <game>\recomp\dev_hdd0\game\BLES00000\USRDIR\ms3patchv0101..0106.psarc   (PORT_V106 build only)
- *   <game>\recomp\settings.ini       NAME=value lines written by the launcher (optional)
  *   <game>\recomp\psarc_patches.bin, libsre_image.bin, dev_flash\   what port\run.bat points at
- *   <game>\recomp\dev_hdd0\, dev_hdd1\, shader_cache\, run.log   what the game writes
- *   <game>\Save\                     the player's save and trophies (PS3_GAMEDATA_ROOT), outside recomp\ so
- *                                    that it can be left out of a copy of the game's files
+ *   <game>\recomp\dev_hdd0\, dev_hdd1\, shader_cache\   caches the game writes (useful to anyone: they go with it)
+ *   <game>\Save\                     what concerns this player only, made again when missing, outside recomp\
+ *                                    so that a copy of the game can leave it out: save and trophies
+ *                                    (PS3_GAMEDATA_ROOT), settings.ini (NAME=value lines written by the
+ *                                    launcher, optional), lanceur.json, .lanceur-webview\, run.log, run.prev.log
  *
  * Every path is relative to the exe: the folder can be moved or copied to another PC as it is.
  * With arguments (port\run.bat: <ELF> <VFS root>) nothing here applies.
  *
  * The settings are environment variables, the port's and the toolkit's only interface. Order:
- * what the process environment already holds wins, then recomp\settings.ini, then the defaults
+ * what the process environment already holds wins, then Save\settings.ini, then the defaults
  * below (the same as port\run.bat and port\run_lan.bat: keep the three in step). They are set in
  * an early static initializer (init_seg(lib)): some readers cache their variable in a static.
  *
  *   PORT_INSTANCE=<n>   n >= 2: another copy of the game on the same PC (LAN tests): its own save
- *                       (recomp\save_p<n>), HDD (recomp\p<n>\, copied from instance 1 the first
- *                       time), log (run_p<n>.log), pad file and window title.
+ *                       (Save\save_p<n>), HDD (recomp\p<n>\), both copied from instance 1 the first
+ *                       time, log (Save\run_p<n>.log), pad file and window title.
  *   PORT_LAN_LOCAL=<n>  with PORT_NET_LAN=1: n instances on this machine (1 = 2), instance k is
  *                       127.0.0.k and talks to all the others.
  */
@@ -41,6 +42,7 @@
 #include <fstream>
 #include <io.h>
 #include <string>
+#include <vector>
 
 #pragma warning(disable : 4073)     /* initializers put in the library initialization area */
 #pragma init_seg(lib)
@@ -102,6 +104,35 @@ std::string default_route_ip()
     return out;
 }
 
+/* Moves to <game>\Save what older folders kept in recomp\ for this player only (the launcher does the same at
+ * its start, launcher\src-tauri\src\main.rs move_user_files): the content of recomp\save (save, trophies),
+ * save_p<n>\, run*.log, lanceur.json, settings.ini, .lanceur-webview\. One entry at a time, never over one
+ * already in Save; a copy when the rename fails (the original then stays: nothing is deleted). */
+void move_user_files(const std::string& data, const std::string& user)
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::create_directories(user, ec);
+    const auto move = [](const fs::path& from, const fs::path& to) {
+        std::error_code e;
+        if (!fs::exists(from, e) || fs::exists(to, e)) return;
+        fs::rename(from, to, e);
+        if (e) fs::copy(from, to, fs::copy_options::recursive, e);
+    };
+    std::vector<fs::path> list;                     /* listed first: entries leave the folder being read */
+    const fs::path old_save = fs::path(data) / "save";
+    if (fs::is_directory(old_save, ec))
+        for (const auto& e : fs::directory_iterator(old_save, ec)) list.push_back(e.path());
+    for (const auto& e : fs::directory_iterator(data, ec)) {
+        const std::string n = e.path().filename().string();
+        const bool log = n.rfind("run", 0) == 0 && n.size() > 4 && n.compare(n.size() - 4, 4, ".log") == 0;
+        if (log || n.rfind("save_p", 0) == 0 || n == "lanceur.json" || n == "settings.ini" || n == ".lanceur-webview")
+            list.push_back(e.path());
+    }
+    for (const fs::path& p : list) move(p, fs::path(user) / p.filename());
+    fs::remove(old_save, ec);                       /* only when empty */
+}
+
 void read_settings(const std::string& path)
 {
     std::ifstream f(path);
@@ -156,34 +187,27 @@ struct Portable {
                  L"(elles viennent des paquets de la mise à jour).");
 #endif
 
-        read_settings(data + "\\settings.ini");
+        /* What concerns this player only and is made again when missing sits in <game>\Save beside the exe, out
+         * of recomp\, so that a copy of the game can leave it out (user, 2026-12-04): the save and trophies, the
+         * launcher's settings, the logs, the test instances' saves. Older folders kept them in recomp\: moved. */
+        const std::string user = root + "\\Save";
+        move_user_files(data, user);
+        read_settings(user + "\\settings.ini");
 
         const int inst = std::atoi(env_get("PORT_INSTANCE").c_str());
-        /* The player's save sits beside the exe (<game>\Save), outside recomp\, so that it can be left out of
-         * a copy of the game's files (user, 2026-12-04). Up to then it was recomp\save: the first launch MOVES
-         * it there (asked by the user: no copy may stay in recomp\); a copy only if the rename fails. A
-         * missing Save is created below (create_directories). */
-        const std::string save1 = root + "\\Save";
-        {
-            std::error_code ec;
-            namespace fs = std::filesystem;
-            if (!fs::exists(save1, ec) && fs::exists(data + "\\save", ec)) {
-                fs::rename(data + "\\save", save1, ec);
-                if (ec) fs::copy(data + "\\save", save1, fs::copy_options::recursive, ec);
-            }
-        }
-        std::string hdd = data, save = save1, log = data + "\\run.log";
+        std::string hdd = data, save = user, log = user + "\\run.log";
         if (inst >= 2) {
             const std::string n = std::to_string(inst);
-            hdd = data + "\\p" + n;
-            save = data + "\\save_p" + n;           /* test instances: not the player's, they stay in recomp\ */
-            log = data + "\\run_p" + n + ".log";
+            hdd = data + "\\p" + n;                 /* a copy of the caches: stays with them in recomp\ */
+            save = user + "\\save_p" + n;
+            log = user + "\\run_p" + n + ".log";
             env_default("PS3_TITLE", "ps3recomp P" + n);
             env_default("PAD_FILE", env_get("TEMP") + "\\motorstorm_pad" + n + ".txt");
             std::error_code ec;                     /* first use: start from instance 1's save and cache */
             namespace fs = std::filesystem;
-            if (!fs::exists(save, ec) && fs::exists(save1, ec))
-                fs::copy(save1, save, fs::copy_options::recursive, ec);
+            if (!fs::exists(save, ec))
+                for (const char* d : { "\\dev_hdd0", "\\trophies" })
+                    if (fs::exists(user + d, ec)) fs::copy(user + d, save + d, fs::copy_options::recursive, ec);
             if (!fs::exists(hdd, ec)) {
                 fs::create_directories(hdd, ec);
                 for (const char* d : { "\\dev_hdd0", "\\dev_hdd1" })
@@ -271,7 +295,7 @@ struct Portable {
         env_default("PORT_RES", "1920x1080");
 
         /* The log. Started by the launcher, stdout and stderr already ARE the log file (it opens
-         * recomp\run.log and hands it over, as run.bat's redirection does): nothing to do.
+         * Save\run.log and hands it over, as run.bat's redirection does): nothing to do.
          * Started by a double click, they are a console made for us: the log is put under them
          * and that console window is hidden. (FreeConsole instead of hiding left the log EMPTY
          * for the whole run, 2026-11-24: do not detach.) The previous log is kept once. */
