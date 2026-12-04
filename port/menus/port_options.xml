@@ -1,0 +1,150 @@
+﻿<Guile xmlns="http://www.evos.net/xmlschemas/guile" xsi:schemaLocation="http://www.evos.net/xmlschemas/guile m:\code\schemas\include\ui\guile.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<!-- The port's PC GRAPHICS screen (1.06 build), reached from Options. Put in the place of the title's
+     /ui/fe/test_screens.xml (unused in a retail build) by port/psarc_edits_106.json, which also has
+     skin.xml load it and adds the entry to the Options menu (settings_screens.xml).
+     Each list's entries hold a whole command for the port: "port:set:NAME=value". The screen talks to
+     the port through GameStates/FollowTransition, whose setter and getter the port hooks
+     (port/game_options.cpp): "port:get:NAME" then a read gives the entry of the value in use;
+     on leaving, each list's value is written back; a List Entry does not evaluate $ expressions
+     (it shows them as text): an entry that needs a translated word is blank and a Text over the box,
+     which does, shows the word; "port:get:restart" tells whether an option
+     that needs a new start changed. Texts: French, English for every other language. -->
+	<Screen name="PortVideo">
+		<Text macro="header" lams="Generic::OptionsCaps" />
+		<Text macro="SettingsTitle" css_style="Breadcrumb" string="$IfString(Language/CurrentLanguage=='French','GRAPHISMES PC','PC GRAPHICS')" />
+
+		<Panel y="0.3">
+			<Panel y="0px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','RÉSOLUTION *','RESOLUTION *')" item_state="$FE/Screens/PortVideo/items/PortRes/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortRes" navupitem="PortFps">
+					<Entry string="1280 X 720" value="port:set:PORT_RES=1280x720" />
+					<Entry string="1920 X 1080" value="port:set:PORT_RES=1920x1080" />
+					<Entry string="2560 X 1440" value="port:set:PORT_RES=2560x1440" />
+					<Entry string="3840 X 2160" value="port:set:PORT_RES=3840x2160" />
+					<Entry string=" " value="port:set:PORT_RES=screen" />
+				</List>
+				<Text string="$IfString(FE/Screens/PortVideo/items/PortRes/value=='port:set:PORT_RES=screen',IfString(Language/CurrentLanguage=='French','ÉCRAN','SCREEN'),'')" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
+			</Panel>
+			<Panel y="44px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','AFFICHAGE','DISPLAY')" item_state="$FE/Screens/PortVideo/items/PortWindow/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortWindow" donotconsume="true">
+					<Entry string=" " value="port:set:PORT_WINDOW=window" />
+					<Entry string=" " value="port:set:PORT_WINDOW=fullscreen" />
+				</List>
+				<Text string="$IfString(FE/Screens/PortVideo/items/PortWindow/value=='port:set:PORT_WINDOW=window',IfString(Language/CurrentLanguage=='French','FENÊTRE','WINDOW'),IfString(FE/Screens/PortVideo/items/PortWindow/value=='port:set:PORT_WINDOW=fullscreen',IfString(Language/CurrentLanguage=='French','PLEIN ÉCRAN','FULL SCREEN'),''))" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
+			</Panel>
+			<Panel y="88px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','SURÉCHANTILLONNAGE *','SUPERSAMPLING *')" item_state="$FE/Screens/PortVideo/items/PortSsaa/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortSsaa">
+					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_SSAA=1" />
+					<Entry string="1.5 X" value="port:set:PORT_SSAA=1.5" />
+					<Entry string="2 X" value="port:set:PORT_SSAA=2" />
+				</List>
+			</Panel>
+			<Panel y="132px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','ANTICRÉNELAGE FXAA','FXAA ANTI-ALIASING')" item_state="$FE/Screens/PortVideo/items/PortAa/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortAa" donotconsume="true">
+					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_AA=off" />
+					<Entry lams="Generic::Toggles::On" value="port:set:PORT_AA=fxaa" />
+				</List>
+			</Panel>
+			<Panel y="176px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','FILTRAGE DES TEXTURES *','TEXTURE FILTERING *')" item_state="$FE/Screens/PortVideo/items/PortAniso/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortAniso">
+					<Entry string=" " value="port:set:PORT_ANISO=0" />
+					<Entry string="4 X" value="port:set:PORT_ANISO=4" />
+					<Entry string="8 X" value="port:set:PORT_ANISO=8" />
+					<Entry string="16 X" value="port:set:PORT_ANISO=16" />
+				</List>
+				<Text string="$IfString(FE/Screens/PortVideo/items/PortAniso/value=='port:set:PORT_ANISO=0',IfString(Language/CurrentLanguage=='French','PAR DÉFAUT','DEFAULT'),'')" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
+			</Panel>
+			<Panel y="220px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','DISTANCE DE VUE *','VIEW DISTANCE *')" item_state="$FE/Screens/PortVideo/items/PortQuality/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortQuality">
+					<Entry string=" " value="port:set:PORT_QUALITY=game" />
+					<Entry string="MAXIMUM" value="port:set:PORT_QUALITY=max" />
+					<Entry string="MINIMUM" value="port:set:PORT_QUALITY=min" />
+				</List>
+				<Text string="$IfString(FE/Screens/PortVideo/items/PortQuality/value=='port:set:PORT_QUALITY=game',IfString(Language/CurrentLanguage=='French','PAR DÉFAUT','DEFAULT'),'')" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
+			</Panel>
+			<Panel y="264px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','COMPTEUR FPS','FPS COUNTER')" item_state="$FE/Screens/PortVideo/items/PortFps/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortFps" navdownitem="PortRes" donotconsume="true">
+					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_FPS_COUNTER=off" />
+					<Entry string=" " value="port:set:PORT_FPS_COUNTER=tl" />
+					<Entry string=" " value="port:set:PORT_FPS_COUNTER=tr" />
+				</List>
+				<Text string="$IfString(FE/Screens/PortVideo/items/PortFps/value=='port:set:PORT_FPS_COUNTER=tl',IfString(Language/CurrentLanguage=='French','HAUT GAUCHE','TOP LEFT'),IfString(FE/Screens/PortVideo/items/PortFps/value=='port:set:PORT_FPS_COUNTER=tr',IfString(Language/CurrentLanguage=='French','HAUT DROITE','TOP RIGHT'),''))" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
+			</Panel>
+			<Text string="$IfString(Language/CurrentLanguage=='French','* AU PROCHAIN DÉMARRAGE DU JEU','* THE NEXT TIME THE GAME STARTS')" css_style="FontConReg_24pt_L_align" x="300px" y="318px" width="860px" height="40px" />
+		</Panel>
+
+		<ButtonPrompt macro="BottomRight">
+			<Prompt icon="cancel" id="Generic::BACK" />
+		</ButtonPrompt>
+
+		<Case once="true">
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_RES'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortRes/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_WINDOW'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortWindow/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_SSAA'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortSsaa/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_AA'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortAa/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_ANISO'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortAniso/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_QUALITY'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortQuality/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_FPS_COUNTER'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortFps/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:end'" />
+		</Case>
+
+		<!-- The options that apply at once: as soon as they change (if the list has moved when this runs; on
+		     leaving otherwise). -->
+		<Case button="dpad-left" focus_item="PortWindow"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortWindow/value" /></Case>
+		<Case button="dpad-right" focus_item="PortWindow"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortWindow/value" /></Case>
+		<Case button="dpad-left" focus_item="PortAa"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAa/value" /></Case>
+		<Case button="dpad-right" focus_item="PortAa"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAa/value" /></Case>
+		<Case button="dpad-left" focus_item="PortFps"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortFps/value" /></Case>
+		<Case button="dpad-right" focus_item="PortFps"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortFps/value" /></Case>
+
+		<Case button="cancel">
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortRes/value" />
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortWindow/value" />
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortSsaa/value" />
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAa/value" />
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAniso/value" />
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortQuality/value" />
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortFps/value" />
+			<DataBinding databinding="Audio/PlayGuiSound" value="'Back'" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:restart'" />
+			<Flow if_databinding="GameStates/FollowTransition" is_value="'1'" target="PortRestart" />
+			<Flow if_databinding="GameStates/FollowTransition" is_value="'0'" target="back" />
+		</Case>
+	</Screen>
+
+	<!-- Some options apply at the next start: quit now or later. -->
+	<Screen name="PortRestart">
+		<Text macro="header" string="$IfString(Language/CurrentLanguage=='French','GRAPHISMES PC','PC GRAPHICS')" />
+		<Panel css_style="Backgroundpanel" x="326px" y="268px" width="640px" height="148px">
+			<Panel css_style="NoSkin" x="12px" y="10px" width="620px" height="74px">
+				<Text string="$IfString(Language/CurrentLanguage=='French','Ces changements prendront effet au prochain démarrage du jeu. Quitter maintenant ?','These changes take effect the next time the game starts. Quit now?')" css_style="FontConBl_34pt" multiline="true" y="8px" x="8px" width="590px" height="108px" />
+			</Panel>
+		</Panel>
+		<ButtonPrompt macro="BottomRight" x="945px" y="386px">
+			<Prompt icon="accept" id="Generic::QuitCaps" />
+			<Prompt icon="cancel" id="Generic::BACK" />
+		</ButtonPrompt>
+		<Case button="accept">
+			<DataBinding databinding="Audio/PlayGuiSound" value="'Select'" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:quit'" />
+		</Case>
+		<Case button="cancel">
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:ack'" />
+			<DataBinding databinding="Audio/PlayGuiSound" value="'Back'" />
+			<Flow target="back" />
+		</Case>
+	</Screen>
+</Guile>

@@ -441,6 +441,110 @@ static DWORD WINAPI vblank_clock(LPVOID)
     return 0;
 }
 
+#ifdef _WIN32
+/* ---------------------------------------------------------------------------
+ * The game window: a window, or borderless full screen (PORT_WINDOW at launch; the PC GRAPHICS screen of
+ * the game's Options menu switches it while the game runs: port/game_options.cpp)
+ * -----------------------------------------------------------------------*/
+static HWND s_backdrop;                         /* full screen on a monitor of another shape: black bands */
+static volatile LONG s_window_request = -1;     /* asked from a guest thread: 0 window, 1 full screen */
+
+/* Called from any thread; the window thread (frame_clock's loop) applies it. */
+void port_request_window(int fullscreen) { InterlockedExchange(&s_window_request, fullscreen ? 1 : 0); }
+
+/* The size of the picture: the swap chain's. */
+static void picture_size(int* w, int* h)
+{
+    *w = WINDOW_WIDTH; *h = WINDOW_HEIGHT;
+    if (const char* ro = getenv("RSX_OUT"); ro && (sscanf(ro, "%dx%d", w, h) != 2 || *w <= 0 || *h <= 0)) {
+        *w = WINDOW_WIDTH; *h = WINDOW_HEIGHT;
+    }
+}
+
+/* Borderless full screen: the picture keeps the shape of the swap chain (16:9), centred, as large as the
+ * monitor allows, on a black window that covers the rest (a 32:9 or 21:9 monitor: black bands left and
+ * right). stretch: the whole monitor, distorted when the monitor is not 16:9 (what "fullscreen" did before
+ * 2026-11-25). The shape is the swap chain's, not the window's: a picture larger than the work area had its
+ * window shrunk, and a window manager may have resized it (a 5120x1440 picture came out 16:9, squeezed, on
+ * 2026-12-01). */
+static void window_full_screen(HWND hwnd, bool stretch)
+{
+    MONITORINFO mi = { sizeof mi };
+    GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+    const LONG mw = mi.rcMonitor.right - mi.rcMonitor.left, mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    int cw = 0, ch = 0;
+    picture_size(&cw, &ch);
+    LONG pw_ = mw, ph_ = mh;
+    if (!stretch) {
+        if ((long long)mw * ch > (long long)mh * cw) pw_ = (LONG)((long long)mh * cw / ch);
+        else ph_ = (LONG)((long long)mw * ch / cw);
+    }
+    if (s_backdrop) { SetWindowLongPtrA(hwnd, GWLP_HWNDPARENT, 0); DestroyWindow(s_backdrop); s_backdrop = NULL; }
+    if (pw_ != mw || ph_ != mh) {
+        static bool registered;
+        if (!registered) {
+            WNDCLASSA wc = {};
+            wc.lpfnWndProc = DefWindowProcA;
+            wc.hInstance = GetModuleHandleA(NULL);
+            wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
+            wc.lpszClassName = "port_backdrop";
+            RegisterClassA(&wc);
+            registered = true;
+        }
+        /* Served by the backend's message loop (same thread, PeekMessage on every window). */
+        s_backdrop = CreateWindowExA(WS_EX_NOACTIVATE, "port_backdrop", "", WS_POPUP | WS_VISIBLE,
+                                     mi.rcMonitor.left, mi.rcMonitor.top, mw, mh, NULL, NULL, GetModuleHandleA(NULL), NULL);
+        /* Owned windows stay above their owner: the game can never slip behind its bands. */
+        if (s_backdrop) SetWindowLongPtrA(hwnd, GWLP_HWNDPARENT, (LONG_PTR)s_backdrop);
+    }
+    SetWindowLongPtrA(hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
+    SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left + (mw - pw_) / 2, mi.rcMonitor.top + (mh - ph_) / 2,
+                 pw_, ph_, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    SetForegroundWindow(hwnd);
+    fprintf(stderr, "[port] window: borderless full screen, picture %ldx%ld on a %ldx%ld monitor%s\n",
+            pw_, ph_, mw, mh, s_backdrop ? " (black bands)" : "");
+}
+
+/* A window the size of the picture. On a monitor too small for it (a Full HD picture, the player's default,
+ * on a Full HD screen: the title bar and the taskbar take their share) the window is made as large as the
+ * work area allows, in the picture's shape, and centred: DXGI shrinks the picture into it. A window that
+ * fits is left where it is, unless it comes back from full screen (then centred). Sets the client size to
+ * hold (*keep_cw, *keep_ch). */
+static void window_framed(HWND hwnd, bool from_full, LONG* keep_cw, LONG* keep_ch)
+{
+    if (from_full) {
+        if (s_backdrop) { SetWindowLongPtrA(hwnd, GWLP_HWNDPARENT, 0); DestroyWindow(s_backdrop); s_backdrop = NULL; }
+        SetWindowLongPtrA(hwnd, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+        SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+    }
+    MONITORINFO mi = { sizeof mi };
+    RECT cr = { 0, 0, 0, 0 }, fr = { 0, 0, 0, 0 };
+    int pw_ = 0, ph_ = 0;
+    picture_size(&pw_, &ph_);
+    if (pw_ < 320 || ph_ < 180 || !GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi) ||
+        !GetClientRect(hwnd, &cr) || !AdjustWindowRect(&fr, WS_OVERLAPPEDWINDOW, FALSE))
+        return;
+    const LONG aw = mi.rcWork.right - mi.rcWork.left, ah = mi.rcWork.bottom - mi.rcWork.top;
+    const LONG fw = fr.right - fr.left, fh = fr.bottom - fr.top;   /* the frame */
+    LONG cw = pw_, ch = ph_;
+    const bool too_big = cw + fw > aw || ch + fh > ah;
+    if (too_big) {
+        cw = aw - fw; ch = ah - fh;
+        if ((long long)cw * ph_ > (long long)ch * pw_) cw = (LONG)((long long)ch * pw_ / ph_);
+        else ch = (LONG)((long long)cw * ph_ / pw_);
+    }
+    if (cw < 320 || ch < 180) return;
+    *keep_cw = cw; *keep_ch = ch;
+    if (too_big || from_full)
+        SetWindowPos(hwnd, NULL, mi.rcWork.left + (aw - cw - fw) / 2, mi.rcWork.top + (ah - ch - fh) / 2,
+                     cw + fw, ch + fh, SWP_NOZORDER | (from_full ? SWP_SHOWWINDOW : 0));
+    if (too_big || from_full || cr.right != cw || cr.bottom != ch)
+        fprintf(stderr, "[port] window: a %dx%d picture on a %ldx%ld work area, client was %ldx%ld, wanted %ldx%ld%s\n",
+                pw_, ph_, aw, ah, cr.right, cr.bottom, cw, ch, from_full ? " (back from full screen)" : "");
+    if (from_full) SetForegroundWindow(hwnd);
+}
+#endif
+
 static DWORD WINAPI frame_clock(LPVOID)
 {
 #ifdef _WIN32
@@ -580,49 +684,14 @@ static DWORD WINAPI frame_clock(LPVOID)
         if (icon_big) SendMessageA(found.hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon_big);
         if (icon_small) SendMessageA(found.hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon_small);
     }
-    if (const char* pw = getenv("PORT_WINDOW"); rsx_ok && pw && *pw) {
+    /* PORT_WINDOW=window (what the game's PC GRAPHICS screen writes) = unset. */
+    bool full_now = false;                      /* borderless full screen at this moment */
+    if (const char* pw = getenv("PORT_WINDOW"); rsx_ok && pw && *pw && _stricmp(pw, "window")) {
         int w = 0, h = 0;
         const bool stretch = !_stricmp(pw, "stretch");
         if (found.hwnd && (stretch || !_stricmp(pw, "fullscreen"))) {
-            /* fullscreen: the picture keeps the shape of the swap chain (16:9), centred, as large
-             * as the monitor allows, on a black window that covers the rest (a 32:9 or 21:9
-             * monitor: black bands left and right). stretch: the whole monitor, distorted when
-             * the monitor is not 16:9 (what "fullscreen" did before 2026-11-25). */
-            MONITORINFO mi = { sizeof mi };
-            GetMonitorInfoA(MonitorFromWindow(found.hwnd, MONITOR_DEFAULTTONEAREST), &mi);
-            const LONG mw = mi.rcMonitor.right - mi.rcMonitor.left, mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
-            RECT cr = { 0, 0, 0, 0 };
-            GetClientRect(found.hwnd, &cr);                     /* the swap chain's size, usually */
-            /* ...but not always: a picture larger than the work area had its window shrunk, and a
-             * window manager may have resized it (a 5120x1440 picture came out 16:9, squeezed, on
-             * 2026-12-01). The shape is the swap chain's, as asked. */
-            if (int ow = 0, oh = 0; const char* ro = getenv("RSX_OUT"))
-                if (sscanf(ro, "%dx%d", &ow, &oh) == 2 && ow > 0 && oh > 0) { cr.right = ow; cr.bottom = oh; }
-            LONG pw_ = mw, ph_ = mh;
-            if (!stretch && cr.right > 0 && cr.bottom > 0) {
-                if ((long long)mw * cr.bottom > (long long)mh * cr.right) pw_ = (LONG)((long long)mh * cr.right / cr.bottom);
-                else ph_ = (LONG)((long long)mw * cr.bottom / cr.right);
-            }
-            HWND back = NULL;
-            if (pw_ != mw || ph_ != mh) {
-                WNDCLASSA wc = {};
-                wc.lpfnWndProc = DefWindowProcA;
-                wc.hInstance = GetModuleHandleA(NULL);
-                wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
-                wc.lpszClassName = "port_backdrop";
-                RegisterClassA(&wc);
-                /* Served by the backend's message loop (same thread, PeekMessage on every window). */
-                back = CreateWindowExA(WS_EX_NOACTIVATE, "port_backdrop", "", WS_POPUP | WS_VISIBLE,
-                                       mi.rcMonitor.left, mi.rcMonitor.top, mw, mh, NULL, NULL, wc.hInstance, NULL);
-                /* Owned windows stay above their owner: the game can never slip behind its bands. */
-                if (back) SetWindowLongPtrA(found.hwnd, GWLP_HWNDPARENT, (LONG_PTR)back);
-            }
-            SetWindowLongPtrA(found.hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE);
-            SetWindowPos(found.hwnd, HWND_TOP, mi.rcMonitor.left + (mw - pw_) / 2, mi.rcMonitor.top + (mh - ph_) / 2,
-                         pw_, ph_, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-            SetForegroundWindow(found.hwnd);
-            fprintf(stderr, "[port] window: borderless full screen, picture %ldx%ld on a %ldx%ld monitor%s\n",
-                    pw_, ph_, mw, mh, back ? " (black bands)" : "");
+            window_full_screen(found.hwnd, stretch);
+            full_now = true;
         } else if (found.hwnd && sscanf(pw, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 180) {
             RECT wr = { 0, 0, w, h };
             AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
@@ -635,35 +704,8 @@ static DWORD WINAPI frame_clock(LPVOID)
             keep_cw = w; keep_ch = h;
         }
     } else if (found.hwnd) {
-        /* No PORT_WINDOW: a window the size of the picture. On a monitor too small for it (a Full HD
-         * picture, the player's default, on a Full HD screen: the title bar and the taskbar take
-         * their share) the window is made as large as the work area allows, in the picture's shape,
-         * and centred: DXGI shrinks the picture into it. */
-        MONITORINFO mi = { sizeof mi };
-        RECT wr = { 0, 0, 0, 0 }, cr = { 0, 0, 0, 0 };
-        int pw_ = WINDOW_WIDTH, ph_ = WINDOW_HEIGHT;            /* the picture: the swap chain's size */
-        if (const char* ro = getenv("RSX_OUT"); ro && sscanf(ro, "%dx%d", &pw_, &ph_) != 2) { pw_ = WINDOW_WIDTH; ph_ = WINDOW_HEIGHT; }
-        if (pw_ >= 320 && ph_ >= 180 && GetMonitorInfoA(MonitorFromWindow(found.hwnd, MONITOR_DEFAULTTONEAREST), &mi) &&
-            GetWindowRect(found.hwnd, &wr) && GetClientRect(found.hwnd, &cr)) {
-            const LONG aw = mi.rcWork.right - mi.rcWork.left, ah = mi.rcWork.bottom - mi.rcWork.top;
-            const LONG fw = (wr.right - wr.left) - cr.right, fh = (wr.bottom - wr.top) - cr.bottom;   /* the frame */
-            LONG cw = pw_, ch = ph_;
-            const bool too_big = cw + fw > aw || ch + fh > ah;
-            if (too_big) {
-                cw = aw - fw; ch = ah - fh;
-                if ((long long)cw * ph_ > (long long)ch * pw_) cw = (LONG)((long long)ch * pw_ / ph_);
-                else ch = (LONG)((long long)cw * ph_ / pw_);
-            }
-            if (cw >= 320 && ch >= 180) {
-                keep_cw = cw; keep_ch = ch;
-                if (too_big)
-                    SetWindowPos(found.hwnd, NULL, mi.rcWork.left + (aw - cw - fw) / 2, mi.rcWork.top + (ah - ch - fh) / 2,
-                                 cw + fw, ch + fh, SWP_NOZORDER);
-                if (too_big || cr.right != cw || cr.bottom != ch)
-                    fprintf(stderr, "[port] window: a %dx%d picture on a %ldx%ld work area, client was %ldx%ld, wanted %ldx%ld\n",
-                            pw_, ph_, aw, ah, cr.right, cr.bottom, cw, ch);
-            }
-        }
+        /* No PORT_WINDOW: a window the size of the picture (or the largest the work area allows). */
+        window_framed(found.hwnd, false, &keep_cw, &keep_ch);
     }
     int       keep_left = 3;                    /* how many times the size is put back */
     ULONGLONG keep_until = GetTickCount64() + 15000, keep_last = 0;
@@ -676,6 +718,13 @@ static DWORD WINAPI frame_clock(LPVOID)
         fifo_wait();
         ULONGLONG now = GetTickCount64();
 #ifdef _WIN32
+        /* Window or full screen, asked by the game's PC GRAPHICS screen (port/game_options.cpp). */
+        if (const LONG want = InterlockedExchange(&s_window_request, -1); want >= 0 && found.hwnd && (want == 1) != full_now) {
+            keep_left = 0;                      /* no more putting a launch size back */
+            if (want == 1) window_full_screen(found.hwnd, false);
+            else window_framed(found.hwnd, true, &keep_cw, &keep_ch);
+            full_now = want == 1;
+        }
         if (keep_cw && keep_left > 0 && now < keep_until && now - keep_last >= 250) {
             keep_last = now;
             RECT cr = { 0, 0, 0, 0 }, wr = { 0, 0, 0, 0 };

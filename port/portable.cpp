@@ -12,14 +12,16 @@
  *   <game>\Save\                     what concerns this player only, made again when missing, outside recomp\
  *                                    so that a copy of the game can leave it out: save and trophies
  *                                    (PS3_GAMEDATA_ROOT), settings.ini (NAME=value lines written by the
- *                                    launcher, optional), lanceur.json, .lanceur-webview\, run.log, run.prev.log,
+ *                                    launcher, optional), game_settings.ini (the same, written by the game's
+ *                                    PC GRAPHICS screen until the launcher takes them in), lanceur.json,
+ *                                    .lanceur-webview\, run.log, run.prev.log,
  *                                    Photos\ (the photo mode's pictures: PS3_VFS_REDIRECT)
  *
  * Every path is relative to the exe: the folder can be moved or copied to another PC as it is.
  * With arguments (port\run.bat: <ELF> <VFS root>) nothing here applies.
  *
  * The settings are environment variables, the port's and the toolkit's only interface. Order:
- * what the process environment already holds wins, then Save\settings.ini, then the defaults
+ * what the process environment already holds wins, then Save\game_settings.ini, then Save\settings.ini, then the defaults
  * below (the same as port\run.bat and port\run_lan.bat: keep the three in step). They are set in
  * an early static initializer (init_seg(lib)): some readers cache their variable in a static.
  *
@@ -196,6 +198,17 @@ struct Portable {
          * launcher's settings, the logs, the test instances' saves. Older folders kept them in recomp\: moved. */
         const std::string user = root + "\\Save";
         move_user_files(data, user);
+        /* The values chosen in the game's own PC GRAPHICS screen (port/game_options.cpp) win over the launcher's
+         * settings.ini: they are newer. The launcher takes them in and removes the file when it starts or when
+         * the game ends, and passes its settings in the environment (which wins over both). A test instance
+         * (PORT_INSTANCE >= 2) keeps its own beside its save. */
+        {
+            const int k = std::atoi(env_get("PORT_INSTANCE").c_str());
+            const std::string own = k >= 2 ? user + "\\save_p" + std::to_string(k) + "\\game_settings.ini"
+                                           : user + "\\game_settings.ini";
+            env_default("PORT_GAME_SETTINGS", own);
+            read_settings(env_get("PORT_GAME_SETTINGS"));
+        }
         read_settings(user + "\\settings.ini");
 
         const int inst = std::atoi(env_get("PORT_INSTANCE").c_str());

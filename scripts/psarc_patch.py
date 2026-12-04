@@ -7,7 +7,9 @@ Two sources of replacements:
   - port/psarc_edits.json (the one in use, holds no game data): a list of
     {"file": "/ui/fe/multiplayer.xml", "replace": [["old text", "new text"], ...]}; each old text
     must occur exactly once in the original entry, read from the archive; "strip_comments": true
-    first removes the XML comments (the room the edits need);
+    first removes the XML comments (the room the edits need); "whole": "menus/x.xml" takes that
+    file of ours (path relative to port/) as the entry's content instead (an unused entry of the
+    title given new screens: /ui/fe/test_screens.xml -> port/menus/port_options.xml);
   - every file under the overlay directory replaces the archive entry of the same path
     (port/psarc_overlay/ui/fe/multiplayer.xml -> /ui/fe/multiplayer.xml); for experiments, never
     to be committed (it is the title's own file).
@@ -144,6 +146,8 @@ def main():
                 todo.append((item['file'], None))
                 continue
             data = w[1].read(w[2])
+            if item.get('whole'):               # the entry's whole content: a file of ours, path relative to port/
+                data = open(os.path.join(PORT, item['whole']), 'rb').read()
             if item.get('strip_comments'):      # room for the edits: XML comments carry nothing
                 data = re.sub(rb'<!--.*?-->', b'', data, flags=re.S)
             if item.get('strip_indent'):        # more room: the indentation of every line

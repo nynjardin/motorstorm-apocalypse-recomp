@@ -30,6 +30,8 @@
 !/port/*.h
 !/port/func_hooks_106.txt
 !/port/psarc_edits_106.json
+# Screens of ours that take the place of unused game menu files ("whole" in psarc_edits*.json).
+!/port/menus/
 # Distance-quality profiles (attribute values for the game's viewportquality.xml, no game data).
 !/port/psarc_quality_*.json
 !/port/duck_fp.hlsl

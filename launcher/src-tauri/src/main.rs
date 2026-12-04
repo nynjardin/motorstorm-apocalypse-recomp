@@ -210,7 +210,46 @@ impl Settings {
         if s.res.is_empty() {
             s.res = DEFAULT_RES.into();
         }
+        if s.take_game_settings(folder) {
+            let _ = s.save(folder);
+        }
         s
+    }
+
+    /// The values chosen in the game's own PC GRAPHICS screen (Options), written to Save/game_settings.ini
+    /// by the game (port/game_options.cpp, NAME=value lines, only what differs from its launch): taken into
+    /// these settings, then the file is removed (the game reads it before settings.ini while it is there).
+    /// True when something was taken; the caller saves.
+    fn take_game_settings(&mut self, folder: &Path) -> bool {
+        let path = folder.join(USER).join("game_settings.ini");
+        let Ok(text) = std::fs::read_to_string(&path) else { return false };
+        let before = self.clone();
+        // The game writes its "off" values out ("window", "1", "off", "0", "game"): here they are "".
+        let off = |v: &str, offs: &[&str]| if offs.contains(&v) { String::new() } else { v.to_string() };
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((name, value)) = line.split_once('=') else { continue };
+            let value = value.trim();
+            match name.trim() {
+                "PORT_RES" => self.res = value.to_string(),
+                "PORT_WINDOW" => self.window = off(value, &["window"]),
+                "PORT_SSAA" => self.ssaa = off(value, &["1"]),
+                "PORT_AA" => self.aa = off(value, &["off"]),
+                "PORT_ANISO" => self.aniso = off(value, &["0"]),
+                "PORT_QUALITY" => self.quality = off(value, &["game"]),
+                "PORT_FPS_COUNTER" => self.fps_counter = off(value, &["off"]),
+                _ => {}
+            }
+        }
+        let _ = std::fs::remove_file(&path);
+        if self.check().is_err() {
+            *self = before;
+            return false;
+        }
+        true
     }
 
     fn save(&self, folder: &Path) -> Result<(), String> {
@@ -558,7 +597,11 @@ fn save(launcher: State<Launcher>, settings: Settings) -> Result<(), String> {
 /// ends, a "partie" event tells the page.
 #[tauri::command]
 fn play(app: tauri::AppHandle, launcher: State<Launcher>, instance: u32) -> Result<(), String> {
-    let settings = launcher.settings.lock().unwrap().clone();
+    let settings = {
+        let mut current = launcher.settings.lock().unwrap();
+        current.take_game_settings(&launcher.folder);   // saved below
+        current.clone()
+    };
     let fr = settings.fr();
     if let Some(c) = checks(&launcher.folder, fr).iter().find(|c| c.needed && !c.ok) {
         return Err(format!("{}{} {}", c.name, tr(fr, ":", " :"), c.detail));
@@ -623,6 +666,7 @@ fn play(app: tauri::AppHandle, launcher: State<Launcher>, instance: u32) -> Resu
             let mut settings = launcher.settings.lock().unwrap();
             settings.seconds += seconds;
             settings.sessions += 1;
+            settings.take_game_settings(&launcher.folder);   // chosen in the game's PC GRAPHICS screen
             let _ = settings.save(&launcher.folder);
         }
         let _ = app.emit("partie", SessionEnd { instance, seconds, code });

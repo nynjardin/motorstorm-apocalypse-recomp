@@ -144,5 +144,37 @@
         "<Text macro=\"LobbyTimer\" name=\"TimeRemainingForTopUp\" string=\"$NetTimeOut/TimeOutText\" visible=\"$(NetTimeOut/GetTimeOutStringVisible and RaceLobbyLogic/TopUpInProgress)\" /><Text name=\"PortLanCount\" css_style=\"NetNormal\" offsetx=\"3000px\" offsety=\"3000px\" width=\"10px\" height=\"10px\" string=\"$'~MSLC~' + ToString(PlayerlistManager/ActualPlayerCount)\" /><Text name=\"PortLanMode\" css_style=\"NetNormal\" offsetx=\"3000px\" offsety=\"3000px\" width=\"10px\" height=\"10px\" string=\"$'~MSLM~' + RaceLobbyLogic/GetGameModeName\" /><Text name=\"PortLanHost\" css_style=\"NetNormal\" offsetx=\"3000px\" offsety=\"3000px\" width=\"10px\" height=\"10px\" string=\"$'~MSLH~' + ToString(IfInt(NetGlobalData/WorldWeAreMaster,1,0))\" /><Text name=\"PortLanTrack\" css_style=\"NetNormal\" offsetx=\"3000px\" offsety=\"3000px\" width=\"10px\" height=\"10px\" string=\"$'~MSLT~' + GetTrackName(RaceLobbyLogic/TrackId)\" />"
       ]
     ]
+  },
+  {
+    "file": "/ui/fe/skin.xml",
+    "replace": [
+      [
+        "<LoadXML source=\"FE/test_screens.xml\" ignoreinbuild=\"Debug,Release,Master\" />",
+        "<LoadXML source=\"FE/test_screens.xml\" />"
+      ]
+    ]
+  },
+  {
+    "file": "/ui/fe/test_screens.xml",
+    "whole": "menus/port_options.xml",
+    "strip_comments": true
+  },
+  {
+    "file": "/ui/fe/settings_screens.xml",
+    "strip_comments": true,
+    "replace": [
+      [
+        "<Entry value=\"Display Settings\" lams=\"DisplaySettings::DisplayCaps\" />",
+        "<Entry value=\"Display Settings\" lams=\"DisplaySettings::DisplayCaps\" /><Entry value=\"PC Display\" string=\"$IfString(Language/CurrentLanguage=='French','GRAPHISMES PC','PC GRAPHICS')\" />"
+      ],
+      [
+        "IfInt( NetGlobalData/GetIsNetworkGame, 16, 24)",
+        "IfInt( NetGlobalData/GetIsNetworkGame, 32, 48)"
+      ],
+      [
+        "<Case button=\"accept\" focus_item=\"Mode\">",
+        "<Case button=\"accept\" focus_item=\"Mode\"><Case focus_item_value=\"PC Display\"><Flow target=\"PortVideo\" /><DataBinding databinding=\"Audio/PlayGuiSound\" value=\"'OptionsWiggle2'\" /></Case>"
+      ]
+    ]
   }
 ]

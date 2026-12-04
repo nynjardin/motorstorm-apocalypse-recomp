@@ -21,4 +21,6 @@
 0x003685D4   # copy of a game record: for its two call sites in func_003E9760 ("Sending game info"), the host's record gets players, mode and track
 0x005BE690   # display aspect ratio getter (4/3 or 16/9): PORT_ASPECT (port/aspect.cpp)
 0x006626C0   # engine perspective builder (fov, ratio, near, far): PORT_ASPECT widens it (port/aspect.cpp)
+0x002A1B98   # GameStates::FollowTransition setter (object, text): the "port:" texts of the PC GRAPHICS screen (port/game_options.cpp)
+0x00C52C78   # string getter shared by several bindings, GameStates::FollowTransition among them: the port's answers (port/game_options.cpp)
 # not mapped yet: save writer (PORT_SAVE_TRACE)
