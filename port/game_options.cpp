@@ -10,7 +10,7 @@
  * (0x00F6C568: getter, setter). 1.06 addresses. Texts that start with "port:" are ours and never reach
  * the game:
  *   port:set:NAME=value  an option chosen. Kept; applied at once when it can be (PORT_WINDOW, PORT_AA,
- *                        PORT_FPS_COUNTER), the others at the next start; every option that differs from
+ *                        PORT_FPS_COUNTER, PORT_PAD_GLYPHS), the others at the next start; every option that differs from
  *                        the launch is written to PORT_GAME_SETTINGS (Save\game_settings.ini in the
  *                        player's folder: port/portable.cpp reads it before settings.ini, the launcher
  *                        takes it in and removes it). The value written back when the player leaves the
@@ -39,6 +39,7 @@ extern "C" void rsx_d3d12_set_aa(int on);               /* toolkit patch #107 */
 extern "C" void rsx_d3d12_set_fps_overlay(int where);
 extern "C" void ps3_host_quit(const char* why);
 void port_request_window(int fullscreen);               /* port/main.cpp */
+void port_pad_glyphs_set(const char* mode);             /* port/pad_glyphs.cpp */
 
 namespace {
 
@@ -62,6 +63,7 @@ Option g_opts[] = {
     { "PORT_ANISO",       { "0", "4", "8", "16" }, false },
     { "PORT_QUALITY",     { "game", "max", "min" }, false },
     { "PORT_FPS_COUNTER", { "off", "tl", "tr" }, true },
+    { "PORT_PAD_GLYPHS",  { "auto", "ps", "xbox" }, true },
 };
 std::mutex g_mu;
 bool       g_init;
@@ -116,6 +118,7 @@ std::string as_entry(const Option& o, const char* env)
     if (n == "PORT_ANISO") { const int a = atoi(v.c_str()); return a >= 12 ? "16" : a >= 6 ? "8" : a >= 2 ? "4" : "0"; }
     if (n == "PORT_QUALITY") return (v == "max" || v == "min") ? v : "game";
     if (n == "PORT_FPS_COUNTER") return (v == "tl" || v == "1") ? "tl" : v == "tr" ? "tr" : "off";
+    if (n == "PORT_PAD_GLYPHS") return (v == "xbox" || v == "ps") ? v : "auto";
     return v;
 }
 
@@ -181,6 +184,7 @@ void apply_live(const Option& o)
     if (n == "PORT_WINDOW") port_request_window(o.now == "fullscreen");
     else if (n == "PORT_AA") rsx_d3d12_set_aa(o.now == "fxaa");
     else if (n == "PORT_FPS_COUNTER") rsx_d3d12_set_fps_overlay(o.now == "tl" ? 1 : o.now == "tr" ? 2 : 0);
+    else if (n == "PORT_PAD_GLYPHS") port_pad_glyphs_set(o.now.c_str());
 }
 
 void set_locked(const std::string& name, const std::string& value)

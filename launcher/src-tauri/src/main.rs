@@ -99,7 +99,8 @@ struct Settings {
     ssaa: String,
     /// The game's movies (logos, intro, Festival): false = PORT_PLAY_VIDEOS=0, a short clip instead.
     movies: bool,
-    /// Button pictograms (PORT_PAD_GLYPHS): "" = PlayStation (the game's own), "xbox".
+    /// Button pictograms (PORT_PAD_GLYPHS): "" = auto (PlayStation when a Sony pad is plugged in, else Xbox),
+    /// "ps" (the game's own), "xbox". Before 0.5.0, "" meant PlayStation.
     glyphs: String,
     /// The frames per second on the picture (PORT_FPS_COUNTER): "" = none, "tl" top left, "tr" top right.
     fps_counter: String,
@@ -241,6 +242,7 @@ impl Settings {
                 "PORT_ANISO" => self.aniso = off(value, &["0"]),
                 "PORT_QUALITY" => self.quality = off(value, &["game"]),
                 "PORT_FPS_COUNTER" => self.fps_counter = off(value, &["off"]),
+                "PORT_PAD_GLYPHS" => self.glyphs = off(value, &["auto"]),
                 _ => {}
             }
         }
@@ -305,6 +307,7 @@ impl Settings {
             || !["", "fxaa"].contains(&self.aa.as_str())
             || !["", "1.5", "2"].contains(&self.ssaa.as_str())
             || !["", "tl", "tr"].contains(&self.fps_counter.as_str())
+            || !["", "ps", "xbox"].contains(&self.glyphs.as_str())
         {
             return Err(tr(fr, "Unexpected picture option.", "Option d'image inattendue.").into());
         }
@@ -372,8 +375,8 @@ impl Settings {
         if !self.movies {
             set("PORT_PLAY_VIDEOS", "0");
         }
-        if self.glyphs == "xbox" {
-            set("PORT_PAD_GLYPHS", "xbox");
+        if !self.glyphs.is_empty() {
+            set("PORT_PAD_GLYPHS", &self.glyphs);
         }
         if !self.fps_counter.is_empty() {
             set("PORT_FPS_COUNTER", &self.fps_counter);

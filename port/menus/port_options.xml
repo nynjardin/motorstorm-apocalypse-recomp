@@ -16,7 +16,7 @@
 		<Panel y="0.3">
 			<Panel y="0px" height="46px">
 				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','RÉSOLUTION *','RESOLUTION *')" item_state="$FE/Screens/PortVideo/items/PortRes/item_state" selection_animation="MenuSelectionFlash" />
-				<List macro="selectable" name="PortRes" navupitem="PortFps">
+				<List macro="selectable" name="PortRes" navupitem="PortGlyphs">
 					<Entry string="1280 X 720" value="port:set:PORT_RES=1280x720" />
 					<Entry string="1920 X 1080" value="port:set:PORT_RES=1920x1080" />
 					<Entry string="2560 X 1440" value="port:set:PORT_RES=2560x1440" />
@@ -69,14 +69,22 @@
 			</Panel>
 			<Panel y="264px" height="46px">
 				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','COMPTEUR FPS','FPS COUNTER')" item_state="$FE/Screens/PortVideo/items/PortFps/item_state" selection_animation="MenuSelectionFlash" />
-				<List macro="selectable" name="PortFps" navdownitem="PortRes" donotconsume="true">
+				<List macro="selectable" name="PortFps" donotconsume="true">
 					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_FPS_COUNTER=off" />
 					<Entry string=" " value="port:set:PORT_FPS_COUNTER=tl" />
 					<Entry string=" " value="port:set:PORT_FPS_COUNTER=tr" />
 				</List>
 				<Text string="$IfString(FE/Screens/PortVideo/items/PortFps/value=='port:set:PORT_FPS_COUNTER=tl',IfString(Language/CurrentLanguage=='French','HAUT GAUCHE','TOP LEFT'),IfString(FE/Screens/PortVideo/items/PortFps/value=='port:set:PORT_FPS_COUNTER=tr',IfString(Language/CurrentLanguage=='French','HAUT DROITE','TOP RIGHT'),''))" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
 			</Panel>
-			<Text string="$IfString(Language/CurrentLanguage=='French','* AU PROCHAIN DÉMARRAGE DU JEU','* THE NEXT TIME THE GAME STARTS')" css_style="FontConReg_24pt_L_align" x="300px" y="318px" width="860px" height="40px" />
+			<Panel y="308px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','PICTOGRAMMES DES BOUTONS','BUTTON ICONS')" item_state="$FE/Screens/PortVideo/items/PortGlyphs/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortGlyphs" navdownitem="PortRes" donotconsume="true">
+					<Entry string="AUTO" value="port:set:PORT_PAD_GLYPHS=auto" />
+					<Entry string="PLAYSTATION" value="port:set:PORT_PAD_GLYPHS=ps" />
+					<Entry string="XBOX" value="port:set:PORT_PAD_GLYPHS=xbox" />
+				</List>
+			</Panel>
+			<Text string="$IfString(Language/CurrentLanguage=='French','* AU PROCHAIN DÉMARRAGE DU JEU','* THE NEXT TIME THE GAME STARTS')" css_style="FontConReg_24pt_L_align" x="300px" y="362px" width="860px" height="40px" />
 		</Panel>
 
 		<ButtonPrompt macro="BottomRight">
@@ -98,6 +106,8 @@
 			<DataBinding databinding="FE/Screens/PortVideo/items/PortQuality/focusstring" value="GameStates/FollowTransition" />
 			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_FPS_COUNTER'" />
 			<DataBinding databinding="FE/Screens/PortVideo/items/PortFps/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_PAD_GLYPHS'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortGlyphs/focusstring" value="GameStates/FollowTransition" />
 			<DataBinding databinding="GameStates/FollowTransition" value="'port:end'" />
 		</Case>
 
@@ -109,6 +119,8 @@
 		<Case button="dpad-right" focus_item="PortAa"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAa/value" /></Case>
 		<Case button="dpad-left" focus_item="PortFps"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortFps/value" /></Case>
 		<Case button="dpad-right" focus_item="PortFps"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortFps/value" /></Case>
+		<Case button="dpad-left" focus_item="PortGlyphs"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortGlyphs/value" /></Case>
+		<Case button="dpad-right" focus_item="PortGlyphs"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortGlyphs/value" /></Case>
 
 		<Case button="cancel">
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortRes/value" />
@@ -118,6 +130,7 @@
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAniso/value" />
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortQuality/value" />
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortFps/value" />
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortGlyphs/value" />
 			<DataBinding databinding="Audio/PlayGuiSound" value="'Back'" />
 			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:restart'" />
 			<Flow if_databinding="GameStates/FollowTransition" is_value="'1'" target="PortRestart" />
