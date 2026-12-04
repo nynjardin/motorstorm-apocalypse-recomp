@@ -463,6 +463,25 @@ static void port_align_cellfs_mappings(void)
         std::snprintf(buf, sizeof buf, "%s/", fw);
         cellfs_add_path_mapping("/dev_flash/", buf);
     }
+    /* PS3_VFS_REDIRECT="<guest dir>=<host dir>|..." (toolkit patch #101: ppu_fs and sys_fs read it
+     * themselves): the same as a longer prefix here, which cellFs.c prefers. portable.cpp sends the
+     * photos (/dev_hdd0/game/BLES00000/USRDIR/Photos) to Save\Photos. */
+    if (const char* r = std::getenv("PS3_VFS_REDIRECT"); r && *r) {
+        std::string all(r);
+        size_t at = 0;
+        while (at < all.size()) {
+            size_t bar = all.find('|', at);
+            if (bar == std::string::npos) bar = all.size();
+            const std::string one = all.substr(at, bar - at);
+            const size_t eq = one.find('=');
+            if (eq != std::string::npos && eq > 0) {
+                std::string g = one.substr(0, eq);
+                while (g.size() > 1 && g.back() == '/') g.pop_back();
+                cellfs_add_path_mapping((g + "/").c_str(), (one.substr(eq + 1) + "/").c_str());
+            }
+            at = bar + 1;
+        }
+    }
 }
 
 /* ---- Skip the FMVs (default; PORT_PLAY_VIDEOS=1 plays them) --------------------------
@@ -752,8 +771,11 @@ static void port_cellSpursTryJoinTask2(ppu_context* c)
 
 extern "C" const void* ps3_ffmpeg_get(void);   /* toolkit libs/codec/ffmpeg_runtime.c: NULL = no FFmpeg */
 
+extern "C" void port_register_jpgenc(void);   /* jpg_enc.cpp */
+
 extern "C" void port_register_hle_overrides(void)
 {
+    port_register_jpgenc();
     ps3_hle_register_ctx(0x838FA4F0u, "cellSpursTryJoinTask2", port_cellSpursTryJoinTask2);
     ps3_hle_register_ctx(0xE0A6DBE4u, "_cellSpursSendSignal", port_cellSpursSendSignal);
     if (!std::getenv("PORT_NETCTL_TOOLKIT"))

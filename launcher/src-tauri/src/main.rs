@@ -101,6 +101,8 @@ struct Settings {
     movies: bool,
     /// Button pictograms (PORT_PAD_GLYPHS): "" = PlayStation (the game's own), "xbox".
     glyphs: String,
+    /// The frames per second on the picture (PORT_FPS_COUNTER): "" = none, "tl" top left, "tr" top right.
+    fps_counter: String,
     /// The controller this game reads: "" = all (the first is player 1), "1".."4" = that one only.
     pad: String,
     /// Two games on this PC (tests): each is its own loopback address.
@@ -148,6 +150,7 @@ impl Default for Settings {
             ssaa: String::new(),
             movies: true,
             glyphs: String::new(),
+            fps_counter: String::new(),
             pad: String::new(),
             local_test: false,
             dev: BTreeMap::new(),
@@ -262,6 +265,7 @@ impl Settings {
         if !["", "2", "4", "8", "16"].contains(&self.aniso.as_str())
             || !["", "fxaa"].contains(&self.aa.as_str())
             || !["", "1.5", "2"].contains(&self.ssaa.as_str())
+            || !["", "tl", "tr"].contains(&self.fps_counter.as_str())
         {
             return Err(tr(fr, "Unexpected picture option.", "Option d'image inattendue.").into());
         }
@@ -331,6 +335,9 @@ impl Settings {
         }
         if self.glyphs == "xbox" {
             set("PORT_PAD_GLYPHS", "xbox");
+        }
+        if !self.fps_counter.is_empty() {
+            set("PORT_FPS_COUNTER", &self.fps_counter);
         }
         // Which controller this game reads (PS3_PAD_SLOTS, XInput slots 0-3). "" = all of them, in
         // order (a second one is player 2 of the split screen). With two games on this PC each must

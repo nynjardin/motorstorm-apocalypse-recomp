@@ -201,6 +201,7 @@ add_executable(${PROJECT_NAME}
     main.cpp
     stubs.cpp
     hle_overrides.cpp
+    jpg_enc.cpp         # cellJpgEnc (photo mode: photo.jpg / thumb.jpg), docs/hle.md
     port_hwwatch.cpp    # PORT_HWWATCH / PORT_LISTDUMP debugging aids
     net_hooks.cpp       # entry hooks on the title's online code (scripts/func_hooks.py, docs/reseau.md)
     diag_hooks.cpp      # 1.06 only: PORT_DIAG_FENCE logging hooks (docs/PROGRESS.md)

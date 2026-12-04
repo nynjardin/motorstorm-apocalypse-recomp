@@ -88,6 +88,11 @@ const TEXT = {
     glyphs_ps: "PlayStation (as on PS3)",
     glyphs_xbox: "Xbox",
     glyphs_help: "The buttons the game shows in its menus and in a race: choose the ones printed on your controller.",
+    fps_counter: "Frame counter",
+    fps_counter_none: "None",
+    fps_counter_tl: "Top left",
+    fps_counter_tr: "Top right",
+    fps_counter_help: "Shows on the picture how many frames per second the game draws (refreshed every second). It is never in your photos.",
     dev_title: "Dev",
     dev_lead: "Settings to find the cause of a problem or to measure. Leave them as they are to play: each one shows its default, and a changed one is marked.",
     dev_cat_more: "More variables",
@@ -185,6 +190,11 @@ const TEXT = {
     glyphs_ps: "PlayStation (comme sur PS3)",
     glyphs_xbox: "Xbox",
     glyphs_help: "Les boutons que le jeu montre dans ses menus et en course : choisis ceux qui sont imprimés sur ta manette.",
+    fps_counter: "Compteur d'images par seconde",
+    fps_counter_none: "Aucun",
+    fps_counter_tl: "En haut à gauche",
+    fps_counter_tr: "En haut à droite",
+    fps_counter_help: "Affiche sur l'image combien d'images par seconde le jeu dessine (mis à jour chaque seconde). Il n'apparaît jamais sur tes photos.",
     dev_title: "Dev",
     dev_lead: "Des réglages pour trouver la cause d'un problème ou pour mesurer. Pour jouer, les laisser tels quels : chacun montre sa valeur par défaut, et un réglage changé est signalé.",
     dev_cat_more: "Variables supplémentaires",
@@ -553,6 +563,7 @@ function showSettings() {
   $("ssaa").value = settings.ssaa || "";
   $("movies").checked = settings.movies !== false;
   $("glyphs").value = settings.glyphs || "";
+  $("fps-counter").value = settings.fps_counter || "";
   $("pad").value = settings.pad || "";
   $("extra").value = settings.extra;
   showDev();
@@ -594,6 +605,7 @@ function readPage() {
   settings.ssaa = $("ssaa").value;
   settings.movies = $("movies").checked;
   settings.glyphs = $("glyphs").value;
+  settings.fps_counter = $("fps-counter").value;
   settings.pad = $("pad").value;
   settings.extra = $("extra").value;
   // settings.dev and settings.local_test are kept up to date by the Dev section itself.
@@ -636,7 +648,7 @@ async function play(instance) {
 }
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "aniso", "aa", "ssaa", "movies", "glyphs", "pad"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "aniso", "aa", "ssaa", "movies", "glyphs", "fps-counter", "pad"])
   $(id).addEventListener("change", saveNow);
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).

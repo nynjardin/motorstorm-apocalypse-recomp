@@ -487,6 +487,9 @@ static DWORD WINAPI frame_clock(LPVOID)
      *                        than PORT_RES and reduced with a filter (the interface is not concerned). */
     if (const char* e = getenv("PORT_ANISO"); e && *e && !getenv("RSX_ANISO")) _putenv_s("RSX_ANISO", e);
     if (const char* e = getenv("PORT_AA"); e && *e && !getenv("RSX_AA")) _putenv_s("RSX_AA", e);
+    /* PORT_FPS_COUNTER=tl|tr: the frames per second on the picture, top left / top right (the
+     * launcher's Display page; toolkit patch #104, RSX_FPS_OVERLAY). Unset = none. */
+    if (const char* e = getenv("PORT_FPS_COUNTER"); e && *e && !getenv("RSX_FPS_OVERLAY")) _putenv_s("RSX_FPS_OVERLAY", e);
     double ssaa = 1.0;
     if (const char* e = getenv("PORT_SSAA"); e && *e) {
         ssaa = atof(e);

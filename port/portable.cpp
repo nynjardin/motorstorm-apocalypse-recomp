@@ -12,7 +12,8 @@
  *   <game>\Save\                     what concerns this player only, made again when missing, outside recomp\
  *                                    so that a copy of the game can leave it out: save and trophies
  *                                    (PS3_GAMEDATA_ROOT), settings.ini (NAME=value lines written by the
- *                                    launcher, optional), lanceur.json, .lanceur-webview\, run.log, run.prev.log
+ *                                    launcher, optional), lanceur.json, .lanceur-webview\, run.log, run.prev.log,
+ *                                    Photos\ (the photo mode's pictures: PS3_VFS_REDIRECT)
  *
  * Every path is relative to the exe: the folder can be moved or copied to another PC as it is.
  * With arguments (port\run.bat: <ELF> <VFS root>) nothing here applies.
@@ -131,6 +132,9 @@ void move_user_files(const std::string& data, const std::string& user)
     }
     for (const fs::path& p : list) move(p, fs::path(user) / p.filename());
     fs::remove(old_save, ec);                       /* only when empty */
+    /* The photo mode's pictures: the title keeps them in its HDD folder (BLES00000 = the toolkit's
+     * default title id), sent to Save\Photos since 2026-12-04 (PS3_VFS_REDIRECT, toolkit patch #101). */
+    move(fs::path(data) / "dev_hdd0" / "game" / "BLES00000" / "USRDIR" / "Photos", fs::path(user) / "Photos");
 }
 
 void read_settings(const std::string& path)
@@ -214,7 +218,7 @@ struct Portable {
                     if (fs::exists(data + d, ec)) fs::copy(data + d, hdd + d, fs::copy_options::recursive, ec);
             }
         }
-        for (const std::string& d : { data + "\\shader_cache", hdd + "\\dev_hdd0", hdd + "\\dev_hdd1", save }) {
+        for (const std::string& d : { data + "\\shader_cache", hdd + "\\dev_hdd0", hdd + "\\dev_hdd1", save, save + "\\Photos" }) {
             std::error_code ec;
             std::filesystem::create_directories(d, ec);
         }
@@ -224,6 +228,8 @@ struct Portable {
         env_default("PS3_HDD0_ROOT", hdd + "\\dev_hdd0");
         env_default("PS3_HDD1_ROOT", hdd + "\\dev_hdd1");
         env_default("PS3_GAMEDATA_ROOT", save);
+        /* The photo mode's pictures are the player's: in Save\Photos, not in the HDD cache (toolkit #101). */
+        env_default("PS3_VFS_REDIRECT", "/dev_hdd0/game/BLES00000/USRDIR/Photos=" + save + "\\Photos");
         env_default("RSX_SHADER_CACHE", data + "\\shader_cache");
         env_default("PS3_DEV_FLASH", data + "\\dev_flash");
         {
