@@ -1,5 +1,33 @@
 [
   {
+    "file": "/ui/fe/carrier_menus.xml",
+    "strip_comments": true,
+    "replace": [
+      [
+        "<Entry value=\"Game Settings\" lams=\"Generic::OptionsCaps\" />",
+        "<Entry value=\"Game Settings\" lams=\"Generic::OptionsCaps\" /><Entry value=\"PortQuit\" lams=\"Generic::QuitCaps\" />"
+      ],
+      [
+        "<Flow focus_item_value=\"Extras\" target=\"$IfString( ConfigOptions/GUIOptions/PublicBetaGUI, 'splash_screen_extras', 'Extras')\" />",
+        "<Flow focus_item_value=\"Extras\" target=\"$IfString( ConfigOptions/GUIOptions/PublicBetaGUI, 'splash_screen_extras', 'Extras')\" /><Flow focus_item_value=\"PortQuit\" target=\"PortQuitGame\" />"
+      ],
+      [
+        "</Guile>",
+        "<Screen name=\"PortQuitGame\"><Text name=\"PortQuitTitle\" macro=\"header\" lams=\"Generic::QuitCaps\" /><Panel css_style=\"Backgroundpanel\" x=\"326px\" y=\"268px\" width=\"640px\" height=\"148px\"><Panel css_style=\"NoSkin\" x=\"12px\" y=\"10px\" width=\"620px\" height=\"74px\"><Text lams=\"Wreckreation::Lobby::QuitConfirmation\" css_style=\"FontConBl_34pt\" y=\"8px\" x=\"8px\" width=\"590px\" height=\"108px\" /></Panel></Panel><ButtonPrompt macro=\"BottomRight\" x=\"945px\" y=\"386px\"><Prompt icon=\"accept\" id=\"Generic::CONFIRM\" /><Prompt icon=\"cancel\" id=\"Generic::Sharing::CANCEL\" /></ButtonPrompt><Case button=\"accept\"><DataBinding databinding=\"Audio/PlayGuiSound\" value=\"'Select'\" /><DataBinding databinding=\"GameStates/FollowTransition\" value=\"'quitgame'\" /></Case><Flow macro=\"back\" /></Screen></Guile>"
+      ]
+    ]
+  },
+  {
+    "file": "/data/gamestate/gamestates.xml",
+    "strip_comments": true,
+    "replace": [
+      [
+        "<Transition FromState=\"mainmenu\" Name=\"options\" ToState=\"options\"/>",
+        "<Transition FromState=\"mainmenu\" Name=\"options\" ToState=\"options\"/><Transition FromState=\"mainmenu\" Name=\"quitgame\" ToState=\"quitgame\"/>"
+      ]
+    ]
+  },
+  {
     "file": "/ui/fe/multiplayer.xml",
     "strip_comments": true,
     "replace": [
