@@ -245,6 +245,8 @@ struct Portable {
         env_default("PS3_VFS_REDIRECT", "/dev_hdd0/game/BLES00000/USRDIR/Photos=" + save + "\\Photos");
         env_default("RSX_SHADER_CACHE", data + "\\shader_cache");
         env_default("PS3_DEV_FLASH", data + "\\dev_flash");
+        /* A crash writes its own minidump there (port\crash_dump.cpp; the folder appears only then). Same in port\run.bat. */
+        env_default("PORT_CRASH_DUMP", data + "\\crash");
         {
             /* PORT_QUALITY=max | min (the launcher's "distance quality"): the same patch list plus a profile of
              * /scripts/viewportquality.xml (port\psarc_quality_*.json, scripts\psarc_patch.py); anything else, or the

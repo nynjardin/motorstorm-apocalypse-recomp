@@ -132,5 +132,7 @@ if defined PORT_V106 if "%PORT_EXE%"=="%~dp0build\MotorStormApocalypse.exe" set 
 rem PORT_RUN_LOG = another log file (a second instance on the same machine: run_lan.bat).
 if not defined PORT_RUN_LOG set "PORT_RUN_LOG=%~dp0run.log"
 if defined PORT_V106 if "%PORT_RUN_LOG%"=="%~dp0run.log" set "PORT_RUN_LOG=%~dp0run106.log"
+rem A crash writes its own minidump here (port\crash_dump.cpp, docs\debugging.md); PORT_CRASH_DUMP=0 = none.
+if not defined PORT_CRASH_DUMP set "PORT_CRASH_DUMP=E:\ms_perf\crash\auto"
 "%PORT_EXE%" "%ELF%" "%PS3_VFS_ROOT%" %* > "%PORT_RUN_LOG%" 2>&1
 echo exit code %ERRORLEVEL% (log: %PORT_RUN_LOG%)

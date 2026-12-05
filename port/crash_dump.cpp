@@ -1,18 +1,17 @@
-/* Diagnostic minidumps written by the process itself (2026-12-06, launch-crash hunt P2).
+/* Minidumps written by the process itself (2026-12-06, launch-crash hunt P2, toolkit #113).
  *
- * Windows keeps no dump of this exe without admin rights (no LocalDumps key), and the launch
- * crash kills the process during the pipeline warm-up with heap corruption, an execute at 0x8,
- * an AV inside D3DSCache.dll or a fast-fail. PORT_CRASH_DUMP=<dir> turns this on:
- *  - a watchdog thread writes <dir>\hang_<pid>.dmp when the launch warm-up stays in its pipeline
- *    phase (g_rsx_prewarm_phase 3) longer than PORT_WARM_DUMP_S seconds (default 3; it takes
- *    0.17 s with a warm cache, the crashed runs sat there 20-45 s first);
- *  - a last vectored handler writes <dir>\crash_<pid>.dmp for heap corruption (c0000374), a
- *    host access violation outside the guest arena (the guest one is committed by
- *    vm_commit_veh first and never gets here), an illegal instruction, a stack overflow;
- *  - SIGABRT (abort, fast-fail code 7) writes <dir>\abort_<pid>.dmp.
- * The dump is written by the watchdog thread while the faulting thread waits (MiniDumpWriteDump
- * is not meant to run on the faulting thread), at most one dump of each kind per process.
- * Off by default: nothing is installed without the variable. */
+ * Windows keeps no dump of this exe without admin rights (no LocalDumps key). PORT_CRASH_DUMP=<dir> turns this on
+ * (port\run.bat and the player's folder, port\portable.cpp, set it by default):
+ *  - <dir>\crash_<pid>.dmp for an exception nobody handles (the top-level filter: an exception a driver or the
+ *    runtime catches itself never gets there; the guest arena's own faults are committed by vm_commit_veh first),
+ *    and for heap corruption (c0000374, caught by a last vectored handler: it is never handled);
+ *  - <dir>\abort_<pid>.dmp on abort() (fast-fail code 7);
+ *  - <dir>\hang_<pid>.dmp when the launch warm-up stays in its pipeline phase (g_rsx_prewarm_phase 3) longer than
+ *    PORT_WARM_DUMP_S seconds (default 0 = never: a cold shader cache legitimately takes minutes there).
+ * A __fastfail (c0000409) bypasses every handler. The dump is written by a watchdog thread while the faulting thread
+ * waits (MiniDumpWriteDump is not meant to run on the faulting thread), at most one dump of each kind per process.
+ * On heap corruption the writer can stall on the heap lock the faulting thread holds: it waits 60 s at most, and
+ * scripts/ext_dump.py takes one from outside meanwhile. A "[crashdump]" line in the log for each dump. */
 #ifdef _WIN32
 #include <windows.h>
 #include <dbghelp.h>
@@ -23,7 +22,6 @@
 #include <string.h>
 
 extern "C" volatile LONG g_rsx_prewarm_phase;
-extern "C" uint8_t* vm_base;
 
 static char s_dir[MAX_PATH];
 static HANDLE s_req, s_done;
@@ -33,11 +31,13 @@ static DWORD s_tid;
 static const char* s_kind;
 static volatile LONG s_wrote_hang, s_wrote_crash, s_wrote_abort;
 static void (*s_prev_abort)(int);
+static LPTOP_LEVEL_EXCEPTION_FILTER s_prev_filter;
 
 static void cd_write(const char* kind, EXCEPTION_POINTERS* ep, DWORD tid)
 {
     char path[MAX_PATH];
     _snprintf(path, sizeof path, "%s\\%s_%lu.dmp", s_dir, kind, (unsigned long)GetCurrentProcessId());
+    CreateDirectoryA(s_dir, NULL);
     HANDLE f = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (f == INVALID_HANDLE_VALUE) { fprintf(stderr, "[crashdump] cannot create %s%c", path, 10); return; }
     MINIDUMP_EXCEPTION_INFORMATION mei; mei.ThreadId = tid; mei.ExceptionPointers = ep; mei.ClientPointers = FALSE;
@@ -45,9 +45,9 @@ static void cd_write(const char* kind, EXCEPTION_POINTERS* ep, DWORD tid)
                                            MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithProcessThreadData |
                                            MiniDumpWithFullMemoryInfo);
     const BOOL ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), f, t, ep ? &mei : NULL, NULL, NULL);
+    const DWORD err = ok ? 0 : GetLastError();
     CloseHandle(f);
-    fprintf(stderr, "[crashdump] %s dump %s: %s (error %lu)%c", kind, ok ? "written" : "FAILED", path,
-            ok ? 0ul : (unsigned long)GetLastError(), 10);
+    fprintf(stderr, "[crashdump] %s dump %s: %s (error %lu)%c", kind, ok ? "written" : "FAILED", path, (unsigned long)err, 10);
     fflush(stderr);
 }
 
@@ -63,10 +63,10 @@ static void cd_request(const char* kind, EXCEPTION_POINTERS* ep)
 static DWORD WINAPI cd_thread(void*)
 {
     const char* e = getenv("PORT_WARM_DUMP_S");
-    const double lim = e ? atof(e) : 3.0;
+    const double lim = e ? atof(e) : 0.0;
     ULONGLONG since = 0;
     for (;;) {
-        if (WaitForSingleObject(s_req, 100) == WAIT_OBJECT_0) {
+        if (WaitForSingleObject(s_req, lim > 0 && !s_wrote_hang ? 100 : INFINITE) == WAIT_OBJECT_0) {
             cd_write(s_kind, s_ep, s_tid);
             SetEvent(s_done);
             continue;   /* s_busy stays set: one exception dump per process */
@@ -85,25 +85,27 @@ static DWORD WINAPI cd_thread(void*)
     }
 }
 
+static void cd_exception(const char* how, EXCEPTION_POINTERS* ep)
+{
+    if (InterlockedExchange(&s_wrote_crash, 1)) return;
+    const EXCEPTION_RECORD* r = ep->ExceptionRecord;
+    fprintf(stderr, "[crashdump] %s exception %08lX at %p (address %p) thread %lu%c", how, (unsigned long)r->ExceptionCode,
+            r->ExceptionAddress, r->NumberParameters >= 2 ? (void*)r->ExceptionInformation[1] : NULL,
+            (unsigned long)GetCurrentThreadId(), 10);
+    fflush(stderr);
+    cd_request("crash", ep);
+}
+
 static LONG WINAPI cd_veh(EXCEPTION_POINTERS* ep)
 {
-    const DWORD c = ep->ExceptionRecord->ExceptionCode;
-    int want = c == 0xC0000374u || c == EXCEPTION_ILLEGAL_INSTRUCTION || c == EXCEPTION_STACK_OVERFLOW ||
-               c == EXCEPTION_PRIV_INSTRUCTION;
-    if (c == EXCEPTION_ACCESS_VIOLATION) {
-        const ULONG_PTR a = ep->ExceptionRecord->ExceptionInformation[1];
-        const uintptr_t b = (uintptr_t)vm_base;
-        want = !(b && a >= b && a < b + 0x100000000ull);
-    }
-    if (want && !InterlockedExchange(&s_wrote_crash, 1)) {
-        fprintf(stderr, "[crashdump] exception %08lX at %p (address %p) thread %lu%c", (unsigned long)c,
-                ep->ExceptionRecord->ExceptionAddress,
-                c == EXCEPTION_ACCESS_VIOLATION ? (void*)ep->ExceptionRecord->ExceptionInformation[1] : NULL,
-                (unsigned long)GetCurrentThreadId(), 10);
-        fflush(stderr);
-        cd_request("crash", ep);
-    }
+    if (ep->ExceptionRecord->ExceptionCode == 0xC0000374u) cd_exception("heap corruption", ep);
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static LONG WINAPI cd_unhandled(EXCEPTION_POINTERS* ep)
+{
+    cd_exception("unhandled", ep);
+    return s_prev_filter ? s_prev_filter(ep) : EXCEPTION_CONTINUE_SEARCH;
 }
 
 static void cd_abort(int sig)
@@ -111,28 +113,42 @@ static void cd_abort(int sig)
     if (!InterlockedExchange(&s_wrote_abort, 1)) {
         fprintf(stderr, "[crashdump] abort() on thread %lu%c", (unsigned long)GetCurrentThreadId(), 10);
         fflush(stderr);
-        /* No exception record for abort: the dump carries every thread's stack. */
-        cd_request("abort", NULL);
+        cd_request("abort", NULL);   /* no exception record: the dump carries every thread's stack */
     }
     if (s_prev_abort && s_prev_abort != SIG_DFL && s_prev_abort != SIG_IGN) s_prev_abort(sig);
 }
 
+/* PORT_CRASH_TEST=<s>: a thread writes to address 0 after s seconds (checks the whole chain on a real crash). */
+static DWORD WINAPI cd_test_thread(void* p)
+{
+    Sleep((DWORD)(uintptr_t)p);
+    fprintf(stderr, "[crashdump] PORT_CRASH_TEST: crashing now%c", 10);
+    fflush(stderr);
+    *(volatile int*)(uintptr_t)0 = 1;
+    return 0;
+}
+
 void port_crash_dump_init(void)
 {
+    if (const char* t = getenv("PORT_CRASH_TEST")) {
+        HANDLE h = CreateThread(NULL, 0, cd_test_thread, (void*)(uintptr_t)(atof(t) * 1000.0), 0, NULL);
+        if (h) CloseHandle(h);
+    }
     const char* d = getenv("PORT_CRASH_DUMP");
     if (!d || !d[0] || (d[0] == '0' && !d[1])) return;
     strncpy(s_dir, d, sizeof s_dir - 1);
-    CreateDirectoryA(s_dir, NULL);
     s_req = CreateEventA(NULL, FALSE, FALSE, NULL);
     s_done = CreateEventA(NULL, FALSE, FALSE, NULL);
     HANDLE th = CreateThread(NULL, 0, cd_thread, NULL, 0, NULL);
     if (!th) return;
     CloseHandle(th);
     AddVectoredExceptionHandler(0, cd_veh);
+    s_prev_filter = SetUnhandledExceptionFilter(cd_unhandled);   /* ps3_stdio's filter, installed later, chains to it */
     void (*prev)(int) = signal(SIGABRT, cd_abort);
     s_prev_abort = prev == SIG_ERR ? NULL : prev;
-    fprintf(stderr, "[crashdump] dumps to %s (warm-up hang after %s s)%c", s_dir,
-            getenv("PORT_WARM_DUMP_S") ? getenv("PORT_WARM_DUMP_S") : "3", 10);
+    const char* w = getenv("PORT_WARM_DUMP_S");
+    fprintf(stderr, "[crashdump] dumps to %s (crash, abort%s%s%s)%c", s_dir, w && atof(w) > 0 ? ", warm-up hang after " : "",
+            w && atof(w) > 0 ? w : "", w && atof(w) > 0 ? " s" : "", 10);
 }
 #else
 void port_crash_dump_init(void) {}
