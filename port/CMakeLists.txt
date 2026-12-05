@@ -277,8 +277,11 @@ if(SPU_SOURCES)
         set(PORT_SPU_FLOAT_XCMP "1" CACHE STRING "SPU float compares with the native arithmetic (0, 1, 2)")
         # PORT_SPU_LS_PROBES=<0|1> (toolkit PR #841, spu_context.h SPU_LS_PROBES): 0 compiles the
         # LS diagnostics gate (SPU_LS_WATCH, SPU_SMC_WATCH, SPU_LS_LOWREAD, SPU_WWS_PROBE) out of
-        # every LS load and store of the lifted SPU sources. Default 1 until measured.
-        set(PORT_SPU_LS_PROBES "1" CACHE STRING "LS diagnostics gate in the lifted SPU sources (0, 1)")
+        # every LS load and store of the lifted SPU sources. Default 0 since 2026-12-05: the cold
+        # diagnostics call after each store let ctx escape and clang reloaded ctx->gpr[] / ctx->ls
+        # after every LS store (renderablejob -25 % instructions, its jobs -12..16 %). Set 1 to
+        # use those diagnostics again.
+        set(PORT_SPU_LS_PROBES "0" CACHE STRING "LS diagnostics gate in the lifted SPU sources (0, 1)")
         set(_spu_xcmp ";SPU_FLOAT_XCMP=${PORT_SPU_FLOAT_XCMP};SPU_LS_PROBES=${PORT_SPU_LS_PROBES}")
         if(PORT_SPU_AVX2 AND NOT PORT_SPU_FLOAT_FAST STREQUAL "0")
             set_source_files_properties(${SPU_SOURCES} PROPERTIES
