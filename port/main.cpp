@@ -992,6 +992,8 @@ int main(int argc, char** argv)
 
     printf("=== ps3recomp game runner ===\n");
 
+    { extern void port_crash_dump_init(void); port_crash_dump_init(); }   /* PORT_CRASH_DUMP, crash_dump.cpp */
+
     if (!alloc_guest_vm()) {
         fprintf(stderr, "ERROR: could not allocate the guest address space\n");
         return 1;

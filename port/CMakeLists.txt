@@ -214,6 +214,7 @@ add_executable(${PROJECT_NAME}
     rpk_shaders.cpp     # every shader program of the game read from its .rpk packs, for the launch-time compile (toolkit #87)
     pad_glyphs.cpp      # PORT_PAD_GLYPHS=xbox: Xbox button pictograms (scripts/make_pad_glyphs.py, toolkit #93)
     portable.cpp        # no argument = the exe at the root of the game folder (docs/lanceur.md)
+    crash_dump.cpp      # PORT_CRASH_DUMP=<dir>: the process writes its own minidump (crash, abort, launch warm-up hang)
     libsre_lle.cpp
     spu_ms_overlays.c   # scripts/lift_ms_plugins.py: Multistream plugin banks (LS 0x37000)
     ${PS3RECOMP_SCAFFOLD}
