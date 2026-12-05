@@ -61,6 +61,7 @@
  * around is a Windows problem. */
 #include <timeapi.h>
 #include "prewarm_labels.h"   /* UTF-8 texts of the loading screen */
+#include "title_addrs.h"      /* T_SIM_*: the simulation clock's addresses in the disc or the 1.06 EBOOT */
 #endif
 
 /* ---------------------------------------------------------------------------
@@ -348,13 +349,27 @@ static void port_pin_apply(int which, unsigned core, unsigned first_free)
  *  - func_00EC8A98 snaps a dt of 0.031..0.035 s to exactly 1/30 (low bound: double 0x00EC8A80),
  *    a 5 % error per frame around 30 FPS for a real-time clock: bound raised to 1e30 (never).
  * Layout and addresses: notes of millennium-h4x0r's port ("Simulation pacing"), checked against
- * our EBOOT; live experiment: scripts/sim_clock.py. docs/hle.md "Frame pacing". */
+ * our EBOOT; live experiment: scripts/sim_clock.py. docs/hle.md "Frame pacing".
+ * The 1.06 EBOOT moved all of it (port/title_addrs.h T_SIM_*): until 2026-12-06 this used the disc's
+ * addresses there and did nothing (no "sim clock" line in the log), the launcher's 60 FPS option and
+ * the LAN races' real-time clock included. In 1.06 the owner comes from the setup's entry hook. */
 void port_net_tick(void);      /* net_hooks.cpp: LAN mode state kept on every vblank */
+
+static volatile uint32_t g_sim_owner;   /* the clock's owner, as the title's clock setup last saw it */
+#ifdef PORT_V106
+/* func_002B5EB8(owner): the title's clock setup (disc func_002D6F30; port/func_hooks_106.txt). The
+ * function runs as shipped; the next vblank puts real time back (port_sim_clock_tick). */
+int port_hook_002B5EB8(ppu_context* c)
+{
+    g_sim_owner = (uint32_t)c->gpr[3];
+    return 0;
+}
+#endif
 
 static void port_sim_clock_tick(void)
 {
     port_net_tick();
-    static int rt = -1, interval = 1, fixes = 0, consts = 0;
+    static int rt = -1, interval = 1, fixes = 0, consts = 0, consts_waits = 0;
     static double dt_max_ms = 66.7;
     if (rt < 0) {
         const char* e = getenv("PORT_SIM_RT");
@@ -371,25 +386,31 @@ static void port_sim_clock_tick(void)
     if (!rt || !vm_base) return;
     auto rd32 = [](uint32_t ea) { uint32_t v; memcpy(&v, vm_base + ea, 4); return __builtin_bswap32(v); };
     auto wr32 = [](uint32_t ea, uint32_t v) { v = __builtin_bswap32(v); memcpy(vm_base + ea, &v, 4); };
-    if (!consts && rd32(0x001DA384u) == 0x3D23D70Au) {          /* the image is loaded */
+    if (!consts && rd32(T_SIM_DT_CLAMP) == 0x3D23D70Au) {       /* the image is loaded */
         consts = 1;
         const float fc = (float)(dt_max_ms / 1000.0);
         const double dc = (double)fc, never = 1e30;
         uint32_t fw; uint64_t dw, nw;
         memcpy(&fw, &fc, 4); memcpy(&dw, &dc, 8); memcpy(&nw, &never, 8);
-        if (rd32(0x001DA388u) == 0x3FA47AE1u && rd32(0x001DA38Cu) == 0x40000000u) {
-            wr32(0x001DA384u, fw);
-            wr32(0x001DA388u, (uint32_t)(dw >> 32)); wr32(0x001DA38Cu, (uint32_t)dw);
+        if (rd32(T_SIM_DT_CLAMP + 4u) == 0x3FA47AE1u && rd32(T_SIM_DT_CLAMP + 8u) == 0x40000000u) {
+            wr32(T_SIM_DT_CLAMP, fw);
+            wr32(T_SIM_DT_CLAMP + 4u, (uint32_t)(dw >> 32)); wr32(T_SIM_DT_CLAMP + 8u, (uint32_t)dw);
             fprintf(stderr, "[port] sim clock: frame dt clamp 40 -> %.1f ms%c", dt_max_ms, 10);
         } else fprintf(stderr, "[port] sim clock: dt clamp constants not as expected, left alone%c", 10);
-        if (rd32(0x00EC8A80u) == 0x3F9FBE76u && rd32(0x00EC8A84u) == 0xC8B43958u) {
-            wr32(0x00EC8A80u, (uint32_t)(nw >> 32)); wr32(0x00EC8A84u, (uint32_t)nw);
-            fprintf(stderr, "[port] sim clock: 1/30 s snap of the frame dt turned off%c", 10);
-        } else fprintf(stderr, "[port] sim clock: snap constant not as expected, left alone%c", 10);
-    }
-    const uint32_t owner = rd32(0x014E3D10u);
+        static const uint32_t snaps[2] = { T_SIM_SNAP_1, T_SIM_SNAP_2 };
+        for (uint32_t s : snaps) {
+            if (!s) continue;
+            if (rd32(s) == 0x3F9FBE76u && rd32(s + 4u) == 0xC8B43958u) {
+                wr32(s, (uint32_t)(nw >> 32)); wr32(s + 4u, (uint32_t)nw);
+                fprintf(stderr, "[port] sim clock: 1/30 s snap of the frame dt turned off (0x%08X)%c", s, 10);
+            } else fprintf(stderr, "[port] sim clock: snap constant 0x%08X not as expected, left alone%c", s, 10);
+        }
+    } else if (!consts && consts_waits++ == 600)                 /* 10 s of vblanks: say it once */
+        fprintf(stderr, "[port] sim clock: dt clamp constant not found at 0x%08X (wrong EBOOT?)%c", T_SIM_DT_CLAMP, 10);
+    uint32_t owner = g_sim_owner;
+    if (!owner && T_SIM_OWNER_PTR) owner = rd32(T_SIM_OWNER_PTR);
     if (owner < 0x10000000u || owner >= 0x40000000u || (owner & 3u)) return;
-    if (rd32(owner) != 0x01188348u) return;
+    if (rd32(owner) != T_SIM_OWNER_VTABLE) return;
     const uint32_t clk = owner + 0x40u, hz = rd32(clk + 0x10u);
     if (hz != 60u && hz != 50u && hz != 30u) return;            /* not constructed yet */
     const uint32_t flag = rd32(clk + 0x1Cu), iv = rd32(clk + 0x18u);

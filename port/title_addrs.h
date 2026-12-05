@@ -44,6 +44,15 @@
 #define T_LAN_COL_TRACK    3
 #define T_LAN_COL_BLANK    (-1)
 
+/* The simulation clock (PORT_SIM_RT, main.cpp port_sim_clock_tick). The disc's static pointer to the clock's
+ * owner has no 1.06 equivalent found: the owner is taken by an entry hook on the clock setup instead
+ * (disc func_002D6F30 = 1.06 func_002B5EB8, r3 = owner; port/func_hooks_106.txt). */
+#define T_SIM_OWNER_VTABLE  0x0102B690u         /* disc 0x01188348 (constructor func_002B5C64)    */
+#define T_SIM_OWNER_PTR     0u                  /* disc 0x014E3D10; 0 = from the hook only         */
+#define T_SIM_DT_CLAMP      0x001B2644u         /* disc 0x001DA384: float 0.04, then double 0.04 at + 4 (func_001B2660) */
+#define T_SIM_SNAP_1        0x00DAC0C8u         /* disc 0x00EC8A80: low bound of the 1/30 s snap (func_00DAC0E0) */
+#define T_SIM_SNAP_2        0x00DAC408u         /* none on the disc: second copy of the snap in 1.06 (func_00DAC420) */
+
 /* NetGlobalData */
 #define T_NGD_NETMODE    0xD6Cu                 /* disc 0xC40 : LanOrWan word                     */
 #define T_NGD_GUARD_IDX  0xE78u                 /* disc 0xD48                                     */
@@ -74,6 +83,12 @@
 #define T_LAN_COL_MODE     1                    /* disc row: 0 name, 2 players, 3 an empty string, 4 an "X" */
 #define T_LAN_COL_TRACK    3
 #define T_LAN_COL_BLANK    4
+
+#define T_SIM_OWNER_VTABLE  0x01188348u
+#define T_SIM_OWNER_PTR     0x014E3D10u
+#define T_SIM_DT_CLAMP      0x001DA384u
+#define T_SIM_SNAP_1        0x00EC8A80u
+#define T_SIM_SNAP_2        0u
 
 #define T_PROFILE_MANAGER_CHAIN(rd, g) \
     ((((g) ? rd((g) + 0x29Cu) : 0u) ? rd(rd((g) + 0x29Cu) + 0x294u) : 0u) ? \
