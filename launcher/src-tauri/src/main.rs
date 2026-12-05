@@ -92,11 +92,14 @@ struct Settings {
     /// game's viewportquality.xml: recomp/psarc_patches_q<name>.bin, docs/lanceur.md).
     quality: String,
     /// Picture options: anisotropic filtering (PORT_ANISO: "" = the game's own, "2", "4", "8", "16"),
-    /// anti-aliasing of the scene (PORT_AA: "" = none, "fxaa"), supersampling (PORT_SSAA: "" = none,
-    /// "1.5", "2": the scene computed that many times larger than the picture on each axis).
+    /// anti-aliasing of the scene (PORT_AA: "" = none, "fxaa"), render scale (PORT_SSAA: "" = 1,
+    /// "1.5", "2": the scene computed that many times larger than the picture on each axis, supersampling;
+    /// "0.75", "0.67", "0.5": smaller, enlarged again by AMD FSR 1.0), FSR sharpening (PORT_SHARPEN:
+    /// "" = auto, on with FSR only; "off", "low", "medium", "high").
     aniso: String,
     aa: String,
     ssaa: String,
+    sharpen: String,
     /// The game's movies (logos, intro, Festival): false = PORT_PLAY_VIDEOS=0, a short clip instead.
     movies: bool,
     /// Button pictograms (PORT_PAD_GLYPHS): "" = auto (PlayStation when a Sony pad is plugged in, else Xbox),
@@ -149,6 +152,7 @@ impl Default for Settings {
             aniso: String::new(),
             aa: String::new(),
             ssaa: String::new(),
+            sharpen: String::new(),
             movies: true,
             glyphs: String::new(),
             fps_counter: String::new(),
@@ -238,6 +242,7 @@ impl Settings {
                 "PORT_RES" => self.res = value.to_string(),
                 "PORT_WINDOW" => self.window = off(value, &["window"]),
                 "PORT_SSAA" => self.ssaa = off(value, &["1"]),
+                "PORT_SHARPEN" => self.sharpen = off(value, &["auto"]),
                 "PORT_AA" => self.aa = off(value, &["off"]),
                 "PORT_ANISO" => self.aniso = off(value, &["0"]),
                 "PORT_QUALITY" => self.quality = off(value, &["game"]),
@@ -305,7 +310,8 @@ impl Settings {
         }
         if !["", "2", "4", "8", "16"].contains(&self.aniso.as_str())
             || !["", "fxaa"].contains(&self.aa.as_str())
-            || !["", "1.5", "2"].contains(&self.ssaa.as_str())
+            || !["", "0.5", "0.67", "0.75", "1.5", "2"].contains(&self.ssaa.as_str())
+            || !["", "off", "low", "medium", "high"].contains(&self.sharpen.as_str())
             || !["", "tl", "tr"].contains(&self.fps_counter.as_str())
             || !["", "ps", "xbox"].contains(&self.glyphs.as_str())
         {
@@ -371,6 +377,9 @@ impl Settings {
         }
         if !self.ssaa.is_empty() {
             set("PORT_SSAA", &self.ssaa);
+        }
+        if !self.sharpen.is_empty() {
+            set("PORT_SHARPEN", &self.sharpen);
         }
         if !self.movies {
             set("PORT_PLAY_VIDEOS", "0");

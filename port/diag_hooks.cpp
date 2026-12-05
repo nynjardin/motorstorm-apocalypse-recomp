@@ -9,6 +9,9 @@
  * Return 0 always: the game's function runs. Redo scripts/func_hooks.py after a relift. */
 #include "ppu_recomp.h"
 
+#include <immintrin.h>
+#include <intrin.h>
+
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -137,8 +140,66 @@ inline void lock_log(ppu_context* c, uint8_t kind)
 }
 }   // namespace
 
-int port_hook_0063C1D4(ppu_context* c) { lock_log(c, 'A'); return 0; }
+/* PORT_WAIT_FAST=1 (default 0 = as before; measured 2026-12-06: no gain, 35.4 / 35.1 ms a frame against 33.7, the
+ * wake-up latency is not on the critical path: kept as a tool). The engine's two waits on work done by other threads poll with a lv2
+ * usleep between two looks: the spin lock Acquire func_0063C1D4 (200 looks, then usleep(250)) and the wait for the end
+ * of the frame's jobs func_0067DC64 (usleep(100) until [this+0x2700] == [this+0x5C0]). Our usleep spins the whole
+ * delay before the next look, so each wait ended on average 50-125 us after its condition came true, several times a
+ * frame on the main thread (usleep@00E9B9A4 / 00E9B9B4 / 0067DF90: ~17 ms of waiting a frame in 5120x1440, 2026-12-06)
+ * and on JobBatchHandler. The hooks below wait first, natively, until the condition holds (PAUSE between two looks,
+ * a yield every 64 turns as PS3_USLEEP_SPIN does), then let the game's function run: it finds the lock free or the
+ * counters equal and goes on at once. The game still takes the lock itself (lwarx / stwcx), and when the condition
+ * no longer holds by then it waits as before: exact by construction. Only for the waits without a time limit (the
+ * Acquire with r4 == 0; func_0067DC64 has none): they spun until the condition anyway. A guard gives the wait back to
+ * the game after PORT_WAIT_FAST_MS (1000) ms. */
+namespace {
+int wait_fast_on()
+{
+    static int s = -1;
+    if (s < 0) { const char* e = std::getenv("PORT_WAIT_FAST"); s = (e && *e == '1') ? 1 : 0; }
+    return s;
+}
+inline uint32_t rd32_live(uint32_t a)
+{
+    return _byteswap_ulong(*(volatile const uint32_t*)(vm_base + a));
+}
+template <class F> void prewait(F done)
+{
+    if (done()) return;
+    static long long budget_us = -1;
+    if (budget_us < 0) { const char* e = std::getenv("PORT_WAIT_FAST_MS"); budget_us = (e && *e ? std::atoll(e) : 1000) * 1000; }
+    const auto t0 = std::chrono::steady_clock::now();
+    for (unsigned turn = 1;; turn++) {
+        for (int i = 0; i < 8; i++) _mm_pause();
+        if (done()) return;
+        if ((turn & 63) == 0) {
+            std::this_thread::yield();
+            if (std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count() > budget_us)
+                return;
+        }
+    }
+}
+}   // namespace
+
+int port_hook_0063C1D4(ppu_context* c)
+{
+    lock_log(c, 'A');
+    if (wait_fast_on() && (int32_t)c->gpr[4] == 0) {
+        const uint32_t w = (uint32_t)c->gpr[3];
+        prewait([w] { return rd32_live(w) == 0; });
+    }
+    return 0;
+}
 int port_hook_0063C2F4(ppu_context* c) { lock_log(c, 'R'); return 0; }
+
+int port_hook_0067DC64(ppu_context* c)
+{
+    if (wait_fast_on()) {
+        const uint32_t o = (uint32_t)c->gpr[3];
+        prewait([o] { return rd32_live(o + 0x2700) == rd32_live(o + 0x5C0); });
+    }
+    return 0;
+}
 
 /* WORKAROUND (PORT_FENCE_FIX=0 turns it off). func_00E9B9DC is the Event method behind Wait (flag 0) and Signal
  * (flag != 0): both take guard A (+8) first, and Wait keeps A while it spins on B (+0xC). When the main thread

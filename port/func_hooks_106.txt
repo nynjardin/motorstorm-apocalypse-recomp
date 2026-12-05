@@ -14,6 +14,7 @@
 0x00639614   # builds the renderablejob records of a pass from an array of objects (port/job_order.cpp, PORT_JOB_ORDER)
 0x0063C1D4   # engine spin lock Acquire (port/diag_hooks.cpp, PORT_LOCK_TRACE)
 0x0063C2F4   # engine spin lock Release (port/diag_hooks.cpp, PORT_LOCK_TRACE)
+0x0067DC64   # wait for the end of the frame's jobs, usleep(100) loop (port/diag_hooks.cpp, PORT_WAIT_FAST)
 0x00636110   # builds a whole pass (all groups) into one region of 0x180-byte job slots (port/job_order.cpp, PORT_JOB_ORDER=8)
 0x0063A410   # job set: allocates the region, builds the pass (port/job_order.cpp, PORT_JOB_TRACE)
 0x007BE808   # Text::SetText(widget, text): the lobby's off-screen texts "~MSL?~..." (players, mode, track of the LAN game). port/net_hooks.cpp

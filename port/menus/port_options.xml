@@ -34,21 +34,35 @@
 				<Text string="$IfString(FE/Screens/PortVideo/items/PortWindow/value=='port:set:PORT_WINDOW=window',IfString(Language/CurrentLanguage=='French','FENÊTRE','WINDOW'),IfString(FE/Screens/PortVideo/items/PortWindow/value=='port:set:PORT_WINDOW=fullscreen',IfString(Language/CurrentLanguage=='French','PLEIN ÉCRAN','FULL SCREEN'),''))" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
 			</Panel>
 			<Panel y="88px" height="46px">
-				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','SURÉCHANTILLONNAGE *','SUPERSAMPLING *')" item_state="$FE/Screens/PortVideo/items/PortSsaa/item_state" selection_animation="MenuSelectionFlash" />
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','ÉCHELLE DE RENDU *','RENDER SCALE *')" item_state="$FE/Screens/PortVideo/items/PortSsaa/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortSsaa">
-					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_SSAA=1" />
+					<Entry string="0.5 X FSR" value="port:set:PORT_SSAA=0.5" />
+					<Entry string="0.67 X FSR" value="port:set:PORT_SSAA=0.67" />
+					<Entry string="0.75 X FSR" value="port:set:PORT_SSAA=0.75" />
+					<Entry string="1 X" value="port:set:PORT_SSAA=1" />
 					<Entry string="1.5 X" value="port:set:PORT_SSAA=1.5" />
 					<Entry string="2 X" value="port:set:PORT_SSAA=2" />
 				</List>
 			</Panel>
 			<Panel y="132px" height="46px">
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','NETTETÉ FSR','FSR SHARPENING')" item_state="$FE/Screens/PortVideo/items/PortSharpen/item_state" selection_animation="MenuSelectionFlash" />
+				<List macro="selectable" name="PortSharpen" donotconsume="true">
+					<Entry string="AUTO" value="port:set:PORT_SHARPEN=auto" />
+					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_SHARPEN=off" />
+					<Entry string=" " value="port:set:PORT_SHARPEN=low" />
+					<Entry string=" " value="port:set:PORT_SHARPEN=medium" />
+					<Entry string=" " value="port:set:PORT_SHARPEN=high" />
+				</List>
+				<Text string="$IfString(FE/Screens/PortVideo/items/PortSharpen/value=='port:set:PORT_SHARPEN=low',IfString(Language/CurrentLanguage=='French','FAIBLE','LOW'),IfString(FE/Screens/PortVideo/items/PortSharpen/value=='port:set:PORT_SHARPEN=medium',IfString(Language/CurrentLanguage=='French','MOYENNE','MEDIUM'),IfString(FE/Screens/PortVideo/items/PortSharpen/value=='port:set:PORT_SHARPEN=high',IfString(Language/CurrentLanguage=='French','FORTE','HIGH'),'')))" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
+			</Panel>
+			<Panel y="176px" height="46px">
 				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','ANTICRÉNELAGE FXAA','FXAA ANTI-ALIASING')" item_state="$FE/Screens/PortVideo/items/PortAa/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortAa" donotconsume="true">
 					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_AA=off" />
 					<Entry lams="Generic::Toggles::On" value="port:set:PORT_AA=fxaa" />
 				</List>
 			</Panel>
-			<Panel y="176px" height="46px">
+			<Panel y="220px" height="46px">
 				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','FILTRAGE DES TEXTURES *','TEXTURE FILTERING *')" item_state="$FE/Screens/PortVideo/items/PortAniso/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortAniso">
 					<Entry string=" " value="port:set:PORT_ANISO=0" />
@@ -58,7 +72,7 @@
 				</List>
 				<Text string="$IfString(FE/Screens/PortVideo/items/PortAniso/value=='port:set:PORT_ANISO=0',IfString(Language/CurrentLanguage=='French','PAR DÉFAUT','DEFAULT'),'')" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
 			</Panel>
-			<Panel y="220px" height="46px">
+			<Panel y="264px" height="46px">
 				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','DISTANCE DE VUE *','VIEW DISTANCE *')" item_state="$FE/Screens/PortVideo/items/PortQuality/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortQuality">
 					<Entry string=" " value="port:set:PORT_QUALITY=game" />
@@ -67,7 +81,7 @@
 				</List>
 				<Text string="$IfString(FE/Screens/PortVideo/items/PortQuality/value=='port:set:PORT_QUALITY=game',IfString(Language/CurrentLanguage=='French','PAR DÉFAUT','DEFAULT'),'')" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
 			</Panel>
-			<Panel y="264px" height="46px">
+			<Panel y="308px" height="46px">
 				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','COMPTEUR FPS','FPS COUNTER')" item_state="$FE/Screens/PortVideo/items/PortFps/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortFps" donotconsume="true">
 					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_FPS_COUNTER=off" />
@@ -76,7 +90,7 @@
 				</List>
 				<Text string="$IfString(FE/Screens/PortVideo/items/PortFps/value=='port:set:PORT_FPS_COUNTER=tl',IfString(Language/CurrentLanguage=='French','HAUT GAUCHE','TOP LEFT'),IfString(FE/Screens/PortVideo/items/PortFps/value=='port:set:PORT_FPS_COUNTER=tr',IfString(Language/CurrentLanguage=='French','HAUT DROITE','TOP RIGHT'),''))" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
 			</Panel>
-			<Panel y="308px" height="46px">
+			<Panel y="352px" height="46px">
 				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','PICTOGRAMMES DES BOUTONS','BUTTON ICONS')" item_state="$FE/Screens/PortVideo/items/PortGlyphs/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortGlyphs" navdownitem="PortRes" donotconsume="true">
 					<Entry string="AUTO" value="port:set:PORT_PAD_GLYPHS=auto" />
@@ -84,7 +98,7 @@
 					<Entry string="XBOX" value="port:set:PORT_PAD_GLYPHS=xbox" />
 				</List>
 			</Panel>
-			<Text string="$IfString(Language/CurrentLanguage=='French','* AU PROCHAIN DÉMARRAGE DU JEU','* THE NEXT TIME THE GAME STARTS')" css_style="FontConReg_24pt_L_align" x="300px" y="362px" width="860px" height="40px" />
+			<Text string="$IfString(Language/CurrentLanguage=='French','* AU PROCHAIN DÉMARRAGE DU JEU','* THE NEXT TIME THE GAME STARTS')" css_style="FontConReg_24pt_L_align" x="300px" y="406px" width="860px" height="40px" />
 		</Panel>
 
 		<ButtonPrompt macro="BottomRight">
@@ -98,6 +112,8 @@
 			<DataBinding databinding="FE/Screens/PortVideo/items/PortWindow/focusstring" value="GameStates/FollowTransition" />
 			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_SSAA'" />
 			<DataBinding databinding="FE/Screens/PortVideo/items/PortSsaa/focusstring" value="GameStates/FollowTransition" />
+			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_SHARPEN'" />
+			<DataBinding databinding="FE/Screens/PortVideo/items/PortSharpen/focusstring" value="GameStates/FollowTransition" />
 			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_AA'" />
 			<DataBinding databinding="FE/Screens/PortVideo/items/PortAa/focusstring" value="GameStates/FollowTransition" />
 			<DataBinding databinding="GameStates/FollowTransition" value="'port:get:PORT_ANISO'" />
@@ -115,6 +131,8 @@
 		     leaving otherwise). -->
 		<Case button="dpad-left" focus_item="PortWindow"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortWindow/value" /></Case>
 		<Case button="dpad-right" focus_item="PortWindow"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortWindow/value" /></Case>
+		<Case button="dpad-left" focus_item="PortSharpen"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortSharpen/value" /></Case>
+		<Case button="dpad-right" focus_item="PortSharpen"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortSharpen/value" /></Case>
 		<Case button="dpad-left" focus_item="PortAa"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAa/value" /></Case>
 		<Case button="dpad-right" focus_item="PortAa"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAa/value" /></Case>
 		<Case button="dpad-left" focus_item="PortFps"><DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortFps/value" /></Case>
@@ -126,6 +144,7 @@
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortRes/value" />
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortWindow/value" />
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortSsaa/value" />
+			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortSharpen/value" />
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAa/value" />
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortAniso/value" />
 			<DataBinding databinding="GameStates/FollowTransition" value="FE/Screens/PortVideo/items/PortQuality/value" />

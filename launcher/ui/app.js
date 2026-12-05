@@ -79,11 +79,21 @@ const TEXT = {
     aa_none: "None",
     aa_fxaa: "FXAA (smooths the edges)",
     aa_help: "Smooths the staircase edges of the 3D scene; the menus and the race display are not touched. Light for the graphics card.",
-    ssaa: "Supersampling",
-    ssaa_none: "None",
+    ssaa: "Render scale",
+    ssaa_05: "0.5 × + AMD FSR (a quarter of the pixels)",
+    ssaa_067: "0.67 × + AMD FSR (under half the pixels)",
+    ssaa_075: "0.75 × + AMD FSR (just over half the pixels)",
+    ssaa_none: "1 × (the picture's size)",
     ssaa_15: "1.5 × (2.25 times the pixels)",
     ssaa_2: "2 × (4 times the pixels)",
-    ssaa_help: "The scene is computed larger than the picture, then reduced: the finest edges and the least shimmering, but it is the most expensive option for the graphics card (2 × in Full HD = the work of 4K).",
+    ssaa_help: "Above 1 ×: the scene is computed larger than the picture, then reduced (supersampling): the finest edges and the least shimmering, but the most expensive option for the graphics card (2 × in Full HD = the work of 4K). Under 1 ×: computed smaller and enlarged again by AMD FidelityFX Super Resolution 1.0, for a graphics card that cannot keep up; it does not lighten the processor's work.",
+    sharpen: "FSR sharpening",
+    sharpen_auto: "Auto (with the reduced render scales)",
+    sharpen_off: "None",
+    sharpen_low: "Low",
+    sharpen_medium: "Medium",
+    sharpen_high: "High",
+    sharpen_help: "AMD FSR's contrast-adaptive sharpening (RCAS) on the whole picture; also at 1 ×. Nearly free.",
     glyphs: "Button pictograms",
     glyphs_auto: "Automatic (from the controller plugged in)",
     glyphs_ps: "PlayStation (as on PS3)",
@@ -182,11 +192,21 @@ const TEXT = {
     aa_none: "Aucun",
     aa_fxaa: "FXAA (adoucit les contours)",
     aa_help: "Adoucit les contours en escalier de la scène 3D ; les menus et l'affichage de course ne sont pas touchés. Léger pour la carte graphique.",
-    ssaa: "Suréchantillonnage",
-    ssaa_none: "Aucun",
+    ssaa: "Échelle de rendu",
+    ssaa_05: "0,5 × + AMD FSR (un quart des pixels)",
+    ssaa_067: "0,67 × + AMD FSR (moins de la moitié des pixels)",
+    ssaa_075: "0,75 × + AMD FSR (un peu plus de la moitié des pixels)",
+    ssaa_none: "1 × (la taille de l'image)",
     ssaa_15: "1,5 × (2,25 fois plus de pixels)",
     ssaa_2: "2 × (4 fois plus de pixels)",
-    ssaa_help: "La scène est calculée plus grande que l'image, puis réduite : les contours les plus fins et le moins de scintillement, mais c'est l'option la plus coûteuse pour la carte graphique (2 × en Full HD = le travail de la 4K).",
+    ssaa_help: "Au-dessus de 1 × : la scène est calculée plus grande que l'image, puis réduite (suréchantillonnage) : les contours les plus fins et le moins de scintillement, mais l'option la plus coûteuse pour la carte graphique (2 × en Full HD = le travail de la 4K). Sous 1 × : calculée plus petite et agrandie par AMD FidelityFX Super Resolution 1.0, pour une carte graphique qui ne suit pas ; cela n'allège pas le travail du processeur.",
+    sharpen: "Netteté FSR",
+    sharpen_auto: "Auto (avec les échelles réduites)",
+    sharpen_off: "Aucune",
+    sharpen_low: "Faible",
+    sharpen_medium: "Moyenne",
+    sharpen_high: "Forte",
+    sharpen_help: "L'accentuation adaptative au contraste d'AMD FSR (RCAS) sur toute l'image ; aussi à 1 ×. Presque gratuite.",
     glyphs: "Pictogrammes des boutons",
     glyphs_auto: "Automatique (selon la manette branchée)",
     glyphs_ps: "PlayStation (comme sur PS3)",
@@ -563,6 +583,7 @@ function showSettings() {
   $("aniso").value = settings.aniso || "";
   $("aa").value = settings.aa || "";
   $("ssaa").value = settings.ssaa || "";
+  $("sharpen").value = settings.sharpen || "";
   $("movies").checked = settings.movies !== false;
   $("glyphs").value = settings.glyphs || "";
   $("fps-counter").value = settings.fps_counter || "";
@@ -605,6 +626,7 @@ function readPage() {
   settings.aniso = $("aniso").value;
   settings.aa = $("aa").value;
   settings.ssaa = $("ssaa").value;
+  settings.sharpen = $("sharpen").value;
   settings.movies = $("movies").checked;
   settings.glyphs = $("glyphs").value;
   settings.fps_counter = $("fps-counter").value;
@@ -650,7 +672,7 @@ async function play(instance) {
 }
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "aniso", "aa", "ssaa", "movies", "glyphs", "fps-counter", "pad"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "aniso", "aa", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad"])
   $(id).addEventListener("change", saveNow);
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).

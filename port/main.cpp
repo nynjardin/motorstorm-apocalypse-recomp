@@ -452,6 +452,18 @@ static volatile LONG s_window_request = -1;     /* asked from a guest thread: 0 
 /* Called from any thread; the window thread (frame_clock's loop) applies it. */
 void port_request_window(int fullscreen) { InterlockedExchange(&s_window_request, fullscreen ? 1 : 0); }
 
+/* PORT_SHARPEN as RCAS stops below the strongest (toolkit patch #111): the words of the game's PC GRAPHICS
+ * screen (port/game_options.cpp) or a number; "auto" and unknown words = nullptr (the backend's default). */
+const char* port_sharpen_stops(const char* v)
+{
+    if (!v || !*v || !_stricmp(v, "auto")) return nullptr;
+    if (!_stricmp(v, "off")) return "99";
+    if (!_stricmp(v, "low")) return "1";
+    if (!_stricmp(v, "medium")) return "0.5";
+    if (!_stricmp(v, "high")) return "0.2";
+    return (v[0] >= '0' && v[0] <= '9') || v[0] == '.' ? v : nullptr;
+}
+
 /* The size of the picture: the swap chain's. */
 static void picture_size(int* w, int* h)
 {
@@ -587,8 +599,21 @@ static DWORD WINAPI frame_clock(LPVOID)
     /* Picture options (docs/ecran-large.md "Options d'image"; toolkit patches #98, #99):
      *   PORT_ANISO=<2..16>   anisotropic filtering of the mipmapped textures (RSX_ANISO);
      *   PORT_AA=fxaa         edge anti-aliasing of the scene, not of the interface (RSX_AA);
-     *   PORT_SSAA=<1..3>     supersampling: the scene is computed that many times larger on each axis
-     *                        than PORT_RES and reduced with a filter (the interface is not concerned). */
+     *   PORT_SSAA=<0.5..3>   supersampling: the scene is computed that many times larger on each axis
+     *                        than PORT_RES and reduced with a filter (the interface is not concerned);
+     *                        under 1 it is a render scale: the scene is computed smaller and enlarged
+     *                        again by FSR 1.0 (toolkit patch #111), set on by itself;
+     *   PORT_UPSCALE=fsr     FSR 1.0 EASU for every enlargement of the scene (RSX_UPSCALE), also the
+     *                        title's own dynamic resolution;
+     *   PORT_SHARPEN=<stops> FSR 1.0 RCAS sharpening (RSX_SHARPEN; 0 = strongest, 1 = half, 2 = a
+     *                        quarter; with FSR the default is 0.25), or the words of the game's PC
+     *                        GRAPHICS screen: auto (that default), off, low, medium, high. */
+    if (const char* e = getenv("PORT_UPSCALE"); e && *e && !getenv("RSX_UPSCALE")) _putenv_s("RSX_UPSCALE", e);
+    if (const char* s = port_sharpen_stops(getenv("PORT_SHARPEN")); s && !getenv("RSX_SHARPEN")) {
+        char v[32];
+        snprintf(v, sizeof v, "%s", s);     /* s may point into the environment block _putenv_s rewrites */
+        _putenv_s("RSX_SHARPEN", v);
+    }
     if (const char* e = getenv("PORT_ANISO"); e && *e && !getenv("RSX_ANISO")) _putenv_s("RSX_ANISO", e);
     if (const char* e = getenv("PORT_AA"); e && *e && !getenv("RSX_AA")) _putenv_s("RSX_AA", e);
     /* PORT_FPS_COUNTER=tl|tr: the frames per second on the picture, top left / top right (the
@@ -597,13 +622,14 @@ static DWORD WINAPI frame_clock(LPVOID)
     double ssaa = 1.0;
     if (const char* e = getenv("PORT_SSAA"); e && *e) {
         ssaa = atof(e);
-        if (!(ssaa >= 1.0 && ssaa <= 3.0)) {
-            fprintf(stderr, "[port] PORT_SSAA=%s ignored (expected 1 to 3)\n", e);
+        if (!(ssaa >= 0.5 && ssaa <= 3.0)) {
+            fprintf(stderr, "[port] PORT_SSAA=%s ignored (expected 0.5 to 3)\n", e);
             ssaa = 1.0;
         }
+        if (ssaa < 0.999 && !getenv("RSX_UPSCALE")) _putenv_s("RSX_UPSCALE", "fsr");
     }
     const char* pr = getenv("PORT_RES");
-    if (!(pr && *pr) && ssaa > 1.0) pr = "1280x720";
+    if (!(pr && *pr) && ssaa != 1.0) pr = "1280x720";
     if (pr && *pr) {
         int w = 0, h = 0;
         if (sscanf(pr, "%dx%d", &w, &h) == 2 && w >= 640 && h >= 360 && w <= 15360 && h <= 8640) {
@@ -626,9 +652,15 @@ static DWORD WINAPI frame_clock(LPVOID)
             if (!getenv("RSX_OUT")) { snprintf(buf, sizeof buf, "%dx%d", w, h); _putenv_s("RSX_OUT", buf); }
             if (!getenv("RSX_RT_SCALE")) {
                 double sx = w / 1280.0, sy = h / 1080.0;
-                if (sx < 1.0) sx = 1.0;
-                if (sy < 1.0) sy = 1.0;
-                sx *= ssaa; sy *= ssaa;         /* supersampling: larger targets, same swap chain */
+                if (ssaa < 1.0) {               /* render scale: of the picture's own size, not under 0.5 */
+                    sx *= ssaa; sy *= ssaa;
+                    if (sx < 0.5) sx = 0.5;
+                    if (sy < 0.5) sy = 0.5;
+                } else {
+                    if (sx < 1.0) sx = 1.0;
+                    if (sy < 1.0) sy = 1.0;
+                    sx *= ssaa; sy *= ssaa;     /* supersampling: larger targets, same swap chain */
+                }
                 if (sx > 8.0) sx = 8.0;         /* the backend's limit */
                 if (sy > 8.0) sy = 8.0;
                 snprintf(buf, sizeof buf, "%.9gx%.9g", sx, sy);
@@ -643,8 +675,9 @@ static DWORD WINAPI frame_clock(LPVOID)
              * the half-size particle buffer over the scene: weights from the pixel's parity) are
              * evaluated at guest pixel centres; scaled, they sprinkled smoke and glows with dots. */
             if (!getenv("RSX_FP_GUEST_GRID")) _putenv_s("RSX_FP_GUEST_GRID", "003A8C41");
-            fprintf(stderr, "[port] PORT_RES=%s: swap chain %s, offscreen targets x%s (supersampling x%.3g)\n", pr,
-                    getenv("RSX_OUT"), getenv("RSX_RT_SCALE"), ssaa);
+            fprintf(stderr, "[port] PORT_RES=%s: swap chain %s, offscreen targets x%s (render scale x%.3g%s)\n", pr,
+                    getenv("RSX_OUT"), getenv("RSX_RT_SCALE"), ssaa,
+                    ssaa < 1.0 ? ", AMD FSR 1.0" : ssaa > 1.0 ? ", supersampling" : "");
         } else fprintf(stderr, "[port] PORT_RES=%s ignored (expected <width>x<height>)\n", pr);
     }
 #endif

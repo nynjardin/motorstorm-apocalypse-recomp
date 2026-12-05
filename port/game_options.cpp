@@ -37,8 +37,10 @@
 
 extern "C" void rsx_d3d12_set_aa(int on);               /* toolkit patch #107 */
 extern "C" void rsx_d3d12_set_fps_overlay(int where);
+extern "C" void rsx_d3d12_set_sharpen(float stops);     /* toolkit patch #111 */
 extern "C" void ps3_host_quit(const char* why);
 void port_request_window(int fullscreen);               /* port/main.cpp */
+const char* port_sharpen_stops(const char* v);          /* port/main.cpp */
 void port_pad_glyphs_set(const char* mode);             /* port/pad_glyphs.cpp */
 
 namespace {
@@ -58,7 +60,8 @@ struct Option {
 Option g_opts[] = {
     { "PORT_RES",         { "1280x720", "1920x1080", "2560x1440", "3840x2160", "screen" }, false },
     { "PORT_WINDOW",      { "window", "fullscreen" }, true },
-    { "PORT_SSAA",        { "1", "1.5", "2" }, false },
+    { "PORT_SSAA",        { "0.5", "0.67", "0.75", "1", "1.5", "2" }, false },    /* under 1: render scale + FSR */
+    { "PORT_SHARPEN",     { "auto", "off", "low", "medium", "high" }, true },     /* FSR RCAS */
     { "PORT_AA",          { "off", "fxaa" }, true },
     { "PORT_ANISO",       { "0", "4", "8", "16" }, false },
     { "PORT_QUALITY",     { "game", "max", "min" }, false },
@@ -113,7 +116,16 @@ std::string as_entry(const Option& o, const char* env)
         return h <= 900 ? "1280x720" : h <= 1260 ? "1920x1080" : h <= 1800 ? "2560x1440" : "3840x2160";
     }
     if (n == "PORT_WINDOW") return (!_stricmp(v.c_str(), "fullscreen") || !_stricmp(v.c_str(), "stretch")) ? "fullscreen" : "window";
-    if (n == "PORT_SSAA") { const double s = atof(v.c_str()); return s >= 1.75 ? "2" : s >= 1.25 ? "1.5" : "1"; }
+    if (n == "PORT_SSAA") {
+        const double s = v.empty() ? 1.0 : atof(v.c_str());
+        return s >= 1.75 ? "2" : s >= 1.25 ? "1.5" : s >= 0.875 ? "1" : s >= 0.71 ? "0.75" : s >= 0.58 ? "0.67" : "0.5";
+    }
+    if (n == "PORT_SHARPEN") {
+        if (v.empty() || !_stricmp(v.c_str(), "auto")) return "auto";
+        for (const char* w : { "off", "low", "medium", "high" }) if (!_stricmp(v.c_str(), w)) return w;
+        const double s = atof(v.c_str());       /* a number of stops: the nearest word */
+        return s >= 8 ? "off" : s >= 0.75 ? "low" : s >= 0.35 ? "medium" : "high";
+    }
     if (n == "PORT_AA") return (!_stricmp(v.c_str(), "fxaa") || v == "1") ? "fxaa" : "off";
     if (n == "PORT_ANISO") { const int a = atoi(v.c_str()); return a >= 12 ? "16" : a >= 6 ? "8" : a >= 2 ? "4" : "0"; }
     if (n == "PORT_QUALITY") return (v == "max" || v == "min") ? v : "game";
@@ -185,6 +197,10 @@ void apply_live(const Option& o)
     else if (n == "PORT_AA") rsx_d3d12_set_aa(o.now == "fxaa");
     else if (n == "PORT_FPS_COUNTER") rsx_d3d12_set_fps_overlay(o.now == "tl" ? 1 : o.now == "tr" ? 2 : 0);
     else if (n == "PORT_PAD_GLYPHS") port_pad_glyphs_set(o.now.c_str());
+    else if (n == "PORT_SHARPEN") {
+        const char* s = port_sharpen_stops(o.now.c_str());
+        rsx_d3d12_set_sharpen(s ? (float)atof(s) : -2.0f);      /* auto: 0.25 with FSR, else none */
+    }
 }
 
 void set_locked(const std::string& name, const std::string& value)

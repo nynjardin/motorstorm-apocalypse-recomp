@@ -73,6 +73,8 @@ if (-not (Test-Path -LiteralPath $bak) -or -not (Get-ChildItem -LiteralPath $bak
 }
 Put $Exe (Join-Path $GameDir 'MotorStormApocalypse.exe')
 Put $Launcher (Join-Path $GameDir 'Launcher.exe')
+# The licences of the third-party code built into the exe (ps3recomp, AMD FSR 1.0: MIT, the notice must travel with it).
+Put (Join-Path $repo 'toolkit\NOTICE.md') (Join-Path $data 'THIRD_PARTY_NOTICES.md')
 # The Visual C++ runtime the game exe imports, beside it: the folder then starts on a PC that has no
 # "Visual C++ Redistributable 2015-2022 x64". Taken from System32, the version this PC runs the
 # build with: a copy beside the exe wins over the system one, so it must never be OLDER than the
