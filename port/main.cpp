@@ -620,6 +620,10 @@ static DWORD WINAPI frame_clock(LPVOID)
      * in vertical slices at 5120x1440, 2026-12-06. Logged with RSX_FP_CODE_LOG=1. */
     if (!getenv("RSX_WPOS_HOST")) _putenv_s("RSX_WPOS_HOST", "411344FB,1CE73384,40BB949E");
     if (!getenv("RSX_FP_GUEST_GRID")) _putenv_s("RSX_FP_GUEST_GRID", "F7EF99AF,24836345");
+    /* The glow blur (7 taps spaced for the guest's texels on the 160x90 glow buffers, toolkit #119): its
+     * copies came apart under the scale, flares and their reflections streaked into separate vertical
+     * bars at 5120x1440 (user, alcatraz, 2026-12-06). */
+    if (!getenv("RSX_FP_GUEST_BOX")) _putenv_s("RSX_FP_GUEST_BOX", "77BF9F0B,00586881");
     /* PORT_RES=<W>x<H>: the size the picture is RENDERED at (true Full HD and above, toolkit patch
      * #63; docs/lanceur.md). The title composes its frame in 1280x1080 targets whatever the display
      * mode (720 rows shown: the display copy squeezes them), so the backend is asked for a swap
