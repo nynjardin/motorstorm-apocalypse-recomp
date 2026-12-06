@@ -377,6 +377,11 @@ static void port_sim_clock_tick(void)
         e = getenv("PORT_SIM_INTERVAL");
         interval = e ? atoi(e) : 1;
         if (interval < 1 || interval > 4) interval = 1;
+        /* Interval 1 (the launcher's "up to 60 frames"): the shipped 40 ms clamp. A hitch then slows the
+         * game for that frame instead of stepping the physics 66.7 ms at once (the user crashed on a
+         * straight during hitches, 2026-12-06). Interval 2 (LAN races): 66.7, the game stays on real
+         * time under 25 FPS, which keeps the players' clocks together. */
+        if (interval == 1) dt_max_ms = 40.0;
         e = getenv("PORT_SIM_DT_MAX_MS");
         if (e) { const double v = atof(e); if (v >= 20.0 && v <= 200.0) dt_max_ms = v; }
         if (rt) fprintf(stderr, "[port] PORT_SIM_RT=1: real-time simulation clock, flip interval %d, dt clamp %.1f ms%c",
@@ -606,11 +611,15 @@ static DWORD WINAPI frame_clock(LPVOID)
     if (!getenv("RSX_PSO_ASYNC")) _putenv_s("RSX_PSO_ASYNC", "4");
     if (!getenv("RSX_PREWARM_LABELS"))                 /* the screen's texts in the title's language */
         if (const char* lb = port_prewarm_labels()) _putenv_s("RSX_PREWARM_LABELS", lb);
-    /* Fragment programs that need their own treatment under a resolution scale, named by address.
-     * Set whatever the resolution: the shader variant log (patch #84) keeps the address of a listed
-     * program, so that a list recorded at 720p also serves a launch at 1080p. */
-    if (!getenv("RSX_WPOS_HOST")) _putenv_s("RSX_WPOS_HOST", "002A4441,002A3D41");
-    if (!getenv("RSX_FP_GUEST_GRID")) _putenv_s("RSX_FP_GUEST_GRID", "003A8C41");
+    /* Fragment programs that need their own treatment under a resolution scale, named by CODE hash
+     * (toolkit patch #115; an address is accepted too): the 1.06 build loads the same program at
+     * addresses that depend on the load order. Sun shadows 0x411344FB (0x002A4441 / 0x004916C1),
+     * 0x1CE73384 (0x002A3D41), 0x40BB949E (0x00491001; any WPOS program that samples a shadow map is
+     * host anyway, #114). Particle upsample 0xF7EF99AF (0x003A8C41) and its 1.06 recompile 0x24836345
+     * (0x00588041): without it the half-size particle buffer (smoke, flares, splashes, grass) came out
+     * in vertical slices at 5120x1440, 2026-12-06. Logged with RSX_FP_CODE_LOG=1. */
+    if (!getenv("RSX_WPOS_HOST")) _putenv_s("RSX_WPOS_HOST", "411344FB,1CE73384,40BB949E");
+    if (!getenv("RSX_FP_GUEST_GRID")) _putenv_s("RSX_FP_GUEST_GRID", "F7EF99AF,24836345");
     /* PORT_RES=<W>x<H>: the size the picture is RENDERED at (true Full HD and above, toolkit patch
      * #63; docs/lanceur.md). The title composes its frame in 1280x1080 targets whatever the display
      * mode (720 rows shown: the display copy squeezes them), so the backend is asked for a swap
@@ -687,15 +696,10 @@ static DWORD WINAPI frame_clock(LPVOID)
                 snprintf(buf, sizeof buf, "%.9gx%.9g", sx, sy);
                 _putenv_s("RSX_RT_SCALE", buf);
             }
-            /* The fragment programs that turn WPOS into a per-pixel pattern (the sun shadows' 2x2
-             * rotation of their PCF taps) keep host pixels: in guest pixels the pattern had three
-             * phases at x1.5, a comb along every shadow edge. "[RS] fp=... reads WPOS" in the log
-             * lists the candidates (the tyre tracks, 0x00344881, index the screen: guest pixels). */
-            if (!getenv("RSX_WPOS_HOST")) _putenv_s("RSX_WPOS_HOST", "002A4441,002A3D41");
-            /* The programs written for the guest's pixel grid (the depth-aware upsample that lays
-             * the half-size particle buffer over the scene: weights from the pixel's parity) are
-             * evaluated at guest pixel centres; scaled, they sprinkled smoke and glows with dots. */
-            if (!getenv("RSX_FP_GUEST_GRID")) _putenv_s("RSX_FP_GUEST_GRID", "003A8C41");
+            /* RSX_WPOS_HOST (programs that turn WPOS into a per-pixel pattern: the sun shadows' 2x2
+             * rotation of their PCF taps; "[RS] fp=... reads WPOS" in the log lists the candidates) and
+             * RSX_FP_GUEST_GRID (programs written for the guest's pixel grid: the particle upsample)
+             * are set above, by code hash, whatever the resolution. */
             fprintf(stderr, "[port] PORT_RES=%s: swap chain %s, offscreen targets x%s (render scale x%.3g%s)\n", pr,
                     getenv("RSX_OUT"), getenv("RSX_RT_SCALE"), ssaa,
                     ssaa < 1.0 ? ", AMD FSR 1.0" : ssaa > 1.0 ? ", supersampling" : "");
