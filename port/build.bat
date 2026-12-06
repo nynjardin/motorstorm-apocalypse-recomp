@@ -12,7 +12,10 @@ if defined PORT_BUILD_DIR set "BUILD=%PORT_BUILD_DIR%"
 set "RECOMP=I:/Projets/Recomp/MotorStorm/work/BCES00484/recomp"
 if defined PORT_RECOMP_DIR set "RECOMP=%PORT_RECOMP_DIR%"
 rem PORT_V106=1: the 1.06 update EBOOT (docs/PROGRESS.md "Port de l'EBOOT 1.06"): own build tree on E:, own lift,
-rem same sources (addresses in title_addrs.h), with the disc PGO profile (see below). Run with PORT_V106=1 run.bat.
+rem same sources (addresses in title_addrs.h), with the disc PGO profile (see below).
+rem THE DEFAULT since 2026-12-06 (the 1.06 is the version kept and deployed): PORT_DISC=1 builds the disc build (port\build).
+if not defined PORT_DISC set "PORT_V106=1"
+if defined PORT_DISC set "PORT_V106="
 set "V106OPT="
 if defined PORT_V106 (
   if not defined PORT_BUILD_DIR set "BUILD=E:\ms_perf\build106_pgo"
@@ -28,10 +31,10 @@ rem build_pgo.bat merge, see docs/perf.md), the build uses it: +1 FPS in the rac
 rem A profile older than the sources is fine (changed functions are just compiled without it).
 rem PORT_PGO=0 = plain build. Changing this needs "build.bat configure" (everything recompiles).
 set "PGOF="
-rem Which profile: PORT_PGO_PROFILE=<path with backslashes> forces one; otherwise the disc profile, and in 1.06 (PORT_V106)
-rem the profile made on the 1.06 build itself (build_pgo.bat gen / merge, 2026-11-28) when it exists.
+rem Which profile: PORT_PGO_PROFILE=<path with backslashes> forces one; otherwise the disc profile, the 1.06 included.
+rem (The profile made on the 1.06 build itself, E:\ms_perf\pgo106, is abandoned: picking it by default made a 1.06
+rem "configure" switch profiles and recompile everything, 20 min lost on 2026-11-30. Ask for it with PORT_PGO_PROFILE.)
 set "PGOPROF=E:\ms_perf\pgo\ms.profdata"
-if defined PORT_V106 if exist "E:\ms_perf\pgo106\ms.profdata" set "PGOPROF=E:\ms_perf\pgo106\ms.profdata"
 if defined PORT_PGO_PROFILE set "PGOPROF=%PORT_PGO_PROFILE%"
 set "PGOPROFF=%PGOPROF:\=/%"
 rem The profile's date goes into the flags (PORT_PGO_STAMP): Ninja does not track the profile

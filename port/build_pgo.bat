@@ -18,7 +18,11 @@ set "RECOMP=I:/Projets/Recomp/MotorStorm/work/BCES00484/recomp"
 set "V106OPT="
 set "WINDEFS="
 rem PORT_V106=1: the profile of the 1.06 build (own folder E:\ms_perf\pgo106, its own lift, the options of build.bat);
-rem the disc profile E:\ms_perf\pgo is left alone. Run it with PORT_V106=1 run.bat (docs/perf.md "PGO of the 1.06").
+rem the disc profile E:\ms_perf\pgo is left alone. Run it with run.bat (docs/perf.md "PGO of the 1.06").
+rem THE DEFAULT since 2026-12-06 (PORT_DISC=1 = the disc profile). build.bat uses the disc profile unless told
+rem otherwise: a new 1.06 profile is used with PORT_PGO_PROFILE=E:\ms_perf\pgo106\ms.profdata (and "build.bat configure").
+if not defined PORT_DISC set "PORT_V106=1"
+if defined PORT_DISC set "PORT_V106="
 if defined PORT_V106 set "PGO=E:\ms_perf\pgo106"
 if defined PORT_V106 set "PGOS=E:/ms_perf/pgo106"
 if defined PORT_V106 set "RECOMP=I:/Projets/Recomp/MotorStorm/work/BCES00484_106/recomp"

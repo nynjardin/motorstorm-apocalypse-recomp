@@ -37,6 +37,8 @@ param(
     [switch]$V106              # the 1.06 build (PORT_V106): log run106.log, After Party page instead of the title
 )
 $ErrorActionPreference = 'Stop'
+# The 1.06 is the default since 2026-12-06 (run.bat too): -V106 is implied, $env:PORT_DISC=1 = the disc build.
+if (-not $env:PORT_DISC) { $V106 = [switch]$true }
 $port = Join-Path $PSScriptRoot '..\port'
 New-Item -ItemType Directory -Force $Out | Out-Null
 # A game stopped a moment ago (the end of a previous run of this script) may still be closing.

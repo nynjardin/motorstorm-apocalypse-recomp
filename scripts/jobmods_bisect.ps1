@@ -4,6 +4,8 @@
 #   scripts\jobmods_bisect.ps1 -Ranges '200-210','211-220' [-Exclude '221,234'] [-Timeout 220]
 # Title detection: the port logs the (skipped) "maintitles" video right before the title screen.
 param([string[]]$Ranges, [string]$Exclude = '', [int]$Timeout = 220)
+# Disc build only. Since 2026-12-06 build.bat / run.bat build and run the 1.06 by default (PORT_DISC=1 = the disc build).
+if (-not $env:PORT_DISC) { throw 'disc-build script: the 1.06 is the default now (race_perf_106.ps1, v106_menu.ps1, lan_test.ps1); set $env:PORT_DISC=1 to run the disc build' }
 $port = Join-Path $PSScriptRoot '..\port'
 $log = Join-Path $port 'run.log'
 foreach ($r in $Ranges) {

@@ -12,6 +12,8 @@ param(
     [double]$Settle = 1.0,
     [int]$Timeout = 150
 )
+# Disc build only. Since 2026-12-06 build.bat / run.bat build and run the 1.06 by default (PORT_DISC=1 = the disc build).
+if (-not $env:PORT_DISC) { throw 'disc-build script: the 1.06 is the default now (race_perf_106.ps1, v106_menu.ps1, lan_test.ps1); set $env:PORT_DISC=1 to run the disc build' }
 $ErrorActionPreference = 'Stop'
 $port = Join-Path $PSScriptRoot '..\port'
 $log = Join-Path $port 'run.log'

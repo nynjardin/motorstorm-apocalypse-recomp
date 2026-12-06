@@ -4,7 +4,10 @@ setlocal
 rem PS3_VFS_ROOT set before the call = another game folder (a test copy: scripts\vfs_link_copy.ps1).
 if not defined PS3_VFS_ROOT set "PS3_VFS_ROOT=F:\Jeux\PS3\MotorStorm - Apocalypse (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi,Ko,Pl,Ru) (v02.00)"
 set "ELF=%~dp0..\game\BCES00484\EBOOT.elf"
-rem PORT_V106=1: the 1.06 update EBOOT (build with PORT_V106=1 port\build.bat; docs\PROGRESS.md "Port de l'EBOOT 1.06").
+rem PORT_V106=1: the 1.06 update EBOOT (built by port\build.bat; docs\PROGRESS.md "Port de l'EBOOT 1.06").
+rem THE DEFAULT since 2026-12-06 (exe E:\ms_perf\build106_pgo, log port\run106.log): PORT_DISC=1 runs the disc build.
+if not defined PORT_DISC set "PORT_V106=1"
+if defined PORT_DISC set "PORT_V106="
 if defined PORT_V106 set "ELF=%~dp0..\game\BCES00484_106\EBOOT.elf"
 rem 1.06: BootCheck must report the PATCH attribute or the game never mounts ms3patchv01xx (toolkit patch #75).
 if defined PORT_V106 if not defined PS3_GAME_ATTRIBUTES set "PS3_GAME_ATTRIBUTES=1"
