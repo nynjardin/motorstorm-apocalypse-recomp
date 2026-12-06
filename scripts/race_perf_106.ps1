@@ -157,7 +157,8 @@ while (((Get-Date) - $tl).TotalSeconds -lt 240) {
     Write-Pad '0x0008 4'; Start-Sleep -Milliseconds 300; Write-Pad ''
 }
 Start-Sleep 6
-Write-Pad '0x4000 8'; Start-Sleep -Milliseconds 400; Write-Pad ''; Start-Sleep 8
+$null = & (Join-Path $PSScriptRoot 'v106_to_main_menu.ps1') -Pad $pad   # X on the After Party page only if it came
+Start-Sleep 2
 # Menu walk, from the main menu (a press = "<mask> <frames> <seconds to wait after>"): DOWN = "Pour le fun", X, X = "Course rapide",
 # DOWN x2 = the circuit entry, X = opens the circuit list (cursor on its first entry), $Downs x DOWN, [picture of the list],
 # X = circuit chosen, UP x2 = "Depart", X.

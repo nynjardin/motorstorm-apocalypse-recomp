@@ -169,6 +169,9 @@ def main():
                     sys.exit(f"{item['file']}: {data.count(f0)} occurrences of {sec['from']!r} (1 wanted)")
                 lo = data.index(f0)
                 hi = data.index(sec['to'].encode('utf-8'), lo + len(f0))
+                if sec.get('drop'):             # "drop": true removes the stretch and its "to" (room for the rest)
+                    data = data[:lo] + data[hi + len(sec['to'].encode('utf-8')):]
+                    continue
                 part = data[lo:hi]
                 for attr, val in sec['set'].items():
                     pat = re.compile(rb'(?<![A-Za-z0-9_])' + re.escape(attr.encode()) + rb'="([^"]*)"')

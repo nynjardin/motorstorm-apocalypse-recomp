@@ -64,7 +64,8 @@ while (((Get-Date) - $tl).TotalSeconds -lt 240) {
     Write-Pad '0x0008 4'; Start-Sleep -Milliseconds 300; Write-Pad ''
 }
 Start-Sleep 6
-Write-Pad '0x4000 8'; Start-Sleep -Milliseconds 400; Write-Pad ''; Start-Sleep 8
+$null = & (Join-Path $PSScriptRoot 'v106_to_main_menu.ps1') -Pad $pad   # X on the After Party page only if it came
+Start-Sleep 2
 Send-Steps (@('0x0040 4 2','0x4000 8 6','0x4000 8 8','0x0040 4 2','0x0040 4 2','0x4000 8 4') + (@('0x0040 4 2') * $Downs))
 Send-Steps @('0x4000 8 4','0x0010 4 2','0x0010 4 3','0x4000 8 1')
 $t0 = Get-Date; $hits = 0

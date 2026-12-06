@@ -40,7 +40,8 @@ while (((Get-Date) - $tl).TotalSeconds -lt 240) {
     Write-Pad '0x0008 4'; Start-Sleep -Milliseconds 300; Write-Pad ''
 }
 Start-Sleep 6
-Press '0x4000 8' 8                                   # After Party: X (main menu). A launch that skipped the page: START below is harmless.
+$null = & (Join-Path $PSScriptRoot 'v106_to_main_menu.ps1') -Pad $pad   # After Party: X only if the page came
+Start-Sleep 2
 $steps = @('0x0040 4 2','0x4000 8 6','0x4000 8 8','0x0040 4 2','0x0040 4 2','0x4000 8 4') + (@('0x0040 4 2') * 13) + @('0x4000 8 4','0x0010 4 2','0x0010 4 3','0x4000 8 1')
 foreach ($st in $steps) { $pp = $st -split ' '; Press ($pp[0] + ' ' + $pp[1]) ([double]$pp[2]) }
 $t0 = Get-Date; $hits = 0

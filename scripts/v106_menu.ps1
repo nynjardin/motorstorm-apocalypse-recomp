@@ -38,7 +38,8 @@ if (-not $NoLaunch) {
         Send-Pad '0x0008 4'; Start-Sleep -Milliseconds 300; Send-Pad ''
     }
     Start-Sleep 6
-    Send-Pad '0x4000 8'; Start-Sleep -Milliseconds 400; Send-Pad ''; Start-Sleep 8      # CONTINUER on After Party -> main menu
+    $null = & (Join-Path $PSScriptRoot 'v106_to_main_menu.ps1') -Pad $pad   # CONTINUER on After Party only if it came
+    Start-Sleep 2
     Write-Host ("main menu after {0:N0} s" -f ((Get-Date) - $t0).TotalSeconds)
 }
 foreach ($p in $Presses) {

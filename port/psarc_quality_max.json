@@ -6,6 +6,16 @@
     "strip_spaces": true,
     "sections": [
       {
+        "from": "<GlobalConfig numViewports=\"1\" videoOutputType=\"3D\">",
+        "to": "</GlobalConfig>\n",
+        "drop": true
+      },
+      {
+        "from": "<ViewportConfig numViewports=\"1\" videoOutputType=\"3D\">",
+        "to": "</ViewportConfig>\n",
+        "drop": true
+      },
+      {
         "from": "<GlobalConfig numViewports=\"1\" videoOutputType=\"2D\">",
         "to": "</GlobalConfig>",
         "set": {
@@ -20,9 +30,10 @@
         "from": "<ViewportConfig numViewports=\"1\" videoOutputType=\"2D\">",
         "to": "</ViewportConfig>",
         "set": {
-          "lodBias": "-1.00000",
-          "cullThreshold": "0.005",
-          "shadowCullThreshold": "0.005"
+          "lodBias": "-3.0",
+          "cullThreshold": "0.002",
+          "shadowCullThreshold": "0.002",
+          "projectedTriangleLengthThreshold": "2.5"
         }
       }
     ]
