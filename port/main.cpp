@@ -624,6 +624,13 @@ static DWORD WINAPI frame_clock(LPVOID)
      * copies came apart under the scale, flares and their reflections streaked into separate vertical
      * bars at 5120x1440 (user, alcatraz, 2026-12-06). */
     if (!getenv("RSX_FP_GUEST_BOX")) _putenv_s("RSX_FP_GUEST_BOX", "77BF9F0B,00586881");
+    /* The broken parts of the damaged towers (toolkit #125): drawn before the facade, 0 to 3 depth units
+     * in front of it at a distance, and covered by it wherever the two tie, so their holes came and went
+     * while the camera moved (user, Therapie, 5120x1440, 2026-12-06). Their colour-pass program (code
+     * 3AB63105, alpha-tested) gets 4 units of bias toward the camera. Only the colour pass: under depth
+     * LEQUAL a bias toward the camera only lets more pixels pass, a later pass of the same mesh with an
+     * unbiased program can not lose any. RSX_FP_ZBIAS=0 turns it off. */
+    if (!getenv("RSX_FP_ZBIAS")) _putenv_s("RSX_FP_ZBIAS", "3AB63105:-4");
     /* PORT_RES=<W>x<H>: the size the picture is RENDERED at (true Full HD and above, toolkit patch
      * #63; docs/lanceur.md). The title composes its frame in 1280x1080 targets whatever the display
      * mode (720 rows shown: the display copy squeezes them), so the backend is asked for a swap

@@ -18,7 +18,7 @@ while a:
     elif a[0] == '--out': out = a[1]; a = a[2:]
     elif a[0] == '--crop': crop = tuple(int(v) for v in a[1:5]); a = a[5:]
     else: sys.exit('unknown option ' + a[0])
-files = sorted(glob.glob(os.path.join(d, 'b*.png')))[first:first + n]
+files = sorted(glob.glob(os.path.join(d, "[bm]*.png")))[first:first + n]
 if not files: sys.exit('no frames')
 tiles = []
 for f in files:
