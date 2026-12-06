@@ -27,6 +27,7 @@
 #ifdef PORT_V106
 extern "C" int rsx_d3d12_wide_scene(void);      /* toolkit patch #97: the scene fills a wide backbuffer now */
 extern "C" int rsx_d3d12_wide_on(void);         /* the swap chain is wider than the guest's display */
+extern "C" void rsx_d3d12_set_photo_unwiden(float k); /* toolkit patch #120: undone in the photo mode surfaces */
 extern "C" void rsx_d3d12_set_wide_scene(int on);
 
 namespace {
@@ -163,6 +164,9 @@ int port_hook_006626C0(ppu_context* c)
             std::fprintf(stderr, "[aspect] perspective %u: fov %.5f ratio %.5f near %.4f far %.1f lr 0x%08X%s\n", k, fov, ratio,
                          c->fpr[3], c->fpr[4], (uint32_t)c->lr, ours ? " -> widened" : "");
     }
+    /* The photo mode shoots this camera into a 16:9 surface in main memory: the backend undoes the
+     * widening there (toolkit patch #120), the photo keeps the 16:9 shape of the game's own view. */
+    if (ratio > (16.0 / 9.0) * 0.97 && ratio < (16.0 / 9.0) * 1.03) rsx_d3d12_set_photo_unwiden(ours ? (float)r : 0.0f);
     if (ours) c->fpr[2] = (double)(float)(ratio * r);
     return 0;
 }
