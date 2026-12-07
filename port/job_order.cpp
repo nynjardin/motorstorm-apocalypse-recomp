@@ -57,7 +57,8 @@ int set_order_mode()
 }
 
 // The cost model (every SPU job timed) only runs when a mode that uses it is chosen.
-const int g_cost_init = ((order_mode() >= 6 || set_order_mode() != 0) ? (spu_jobcost_enable(1), 1) : 0);
+// SPU_GIANT_CORE (toolkit #136) needs it too.
+const int g_cost_init = ((order_mode() >= 6 || set_order_mode() != 0 || std::getenv("SPU_GIANT_CORE")) ? (spu_jobcost_enable(1), 1) : 0);
 
 struct SetInfo { uint32_t ea; uint32_t cost; bool culling; };
 SetInfo g_sets[64];                 // JobBatchHandler thread only (func_0063A410 has one call site, in func_00637038)

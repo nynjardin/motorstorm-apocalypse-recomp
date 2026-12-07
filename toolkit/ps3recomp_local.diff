@@ -16584,7 +16584,7 @@ index 4b7df8c5..924c1651 100644
 +
  #endif /* PS3_LOG_H */
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index 84b7ac96..22f34112 100644
+index 84b7ac96..d5554e64 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
 @@ -13,6 +13,9 @@
@@ -16966,7 +16966,7 @@ index 84b7ac96..22f34112 100644
              if (lsa < base || ea != ctx->resident_code[slot].source_ea + (lsa - base)) {
                  ctx->resident_code[slot].image_id = 0;
                  spu_dcache_residency_changed(ctx);
-@@ -2684,6 +2922,327 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2684,6 +2922,546 @@ static int spu_smc_microstep(spu_context* ctx)
      return 0;
  }
  
@@ -17155,11 +17155,229 @@ index 84b7ac96..22f34112 100644
 +    const uint32_t old = s_jc_val[i];
 +    s_jc_val[i] = old ? (uint32_t)(((uint64_t)old * 13u + (uint64_t)d * 7u) / 20u) : d;   /* 0.35 of the new sample */
 +}
++/* SPU_GIANT_CORE=<ms>[:<cores>[:obs|soft|hard|x]] (experiment, local patch #136, Windows): a physical core to itself
++ * for a long job. A fixed affinity costs more than it gives (thread_aff.ps1, 2026-12-07). Here, only while a job whose
++ * learned cost (#79) is at least <ms> runs, on one of the last <cores> physical cores (default 2):
++ *   soft (default): the lane's selected CPU sets = one logical processor of the core, and both logical processors of
++ *                   the core leave the process default CPU sets (a preference, not a mask);
++ *   hard:           the lane's affinity mask instead of its CPU sets;
++ *   x:              the lane's affinity mask, and the core out of the affinity mask of every other thread;
++ *   obs:            nothing moved, the statistics only.
++ * The cost model must be on (the port enables it when the variable is set).
++ * RESULT (2026-12-08, MotorStorm Apocalypse, heaviest scene): the long job is not shorter in any mode (15 ms), the
++ * frame no better. Kept as a tool. */
++#ifdef _WIN32
++#include <tlhelp32.h>
++static DWORD WINAPI spu_gc_scan(LPVOID arg);
++static DWORD_PTR s_gc_allmask;
++static int s_gc_on = -1, s_gc_ncores = 2, s_gc_nall = 0, s_gc_mode = 1;   /* mode: 0 obs, 1 soft, 2 hard, 3 x */
++static uint32_t s_gc_min = 0;                           /* 1/16 us */
++static ULONG s_gc_all[64];
++static uint8_t s_gc_lp[64];                             /* logical processor index of each CPU set */
++static int8_t s_gc_sib[64];                             /* logical processor -> the other one of its core (-1 = none) */
++static struct { ULONG id[2]; uint8_t lp[2]; volatile LONG busy; } s_gc_core[4];
++static volatile LONG s_gc_lock = 0;
++static volatile LONG s_gc_grants = 0;
++/* what the long jobs met, [0] = left where they were, [1] = on a reserved core */
++static volatile LONG64 s_gc_n[2], s_gc_sib_idle[2], s_gc_own_idle[2], s_gc_moved[2];   /* idle shares in 1/1000 */
++static SPU_TLS struct { int core, tracked, cpu0, granted; uint64_t tsc0, sib0, own0; DWORD_PTR oldmask; } t_gc = { -1, 0, 0, 0, 0, 0, 0, 0 };
++static void spu_gc_init(void)
++{
++    const char* e = getenv("SPU_GIANT_CORE");
++    s_gc_on = 0;
++    if (!e || !*e) return;
++    const double ms = atof(e);
++    const char* c = strchr(e, ':');
++    if (c) {
++        s_gc_ncores = atoi(c + 1);
++        const char* m = strchr(c + 1, ':');
++        if (m) s_gc_mode = m[1] == 'o' ? 0 : m[1] == 'h' ? 2 : m[1] == 'x' ? 3 : 1;
++    }
++    if (ms <= 0 || s_gc_ncores < 1) return;
++    if (s_gc_ncores > 4) s_gc_ncores = 4;
++    s_gc_min = (uint32_t)(ms * 16000.0);
++    ULONG len = 0;
++    GetSystemCpuSetInformation(NULL, 0, &len, GetCurrentProcess(), 0);
++    if (!len) return;
++    uint8_t* buf = (uint8_t*)malloc(len);
++    if (!buf || !GetSystemCpuSetInformation((PSYSTEM_CPU_SET_INFORMATION)buf, len, &len, GetCurrentProcess(), 0)) { free(buf); return; }
++    uint8_t core_of[64]; int ncore_ids = 0; uint8_t core_ids[64];
++    for (ULONG o = 0; o < len && s_gc_nall < 64; ) {
++        const SYSTEM_CPU_SET_INFORMATION* si = (const SYSTEM_CPU_SET_INFORMATION*)(buf + o);
++        if (si->Type == CpuSetInformation && si->CpuSet.Group == 0 && si->CpuSet.LogicalProcessorIndex < 64) {
++            s_gc_all[s_gc_nall] = si->CpuSet.Id; core_of[s_gc_nall] = si->CpuSet.CoreIndex;
++            s_gc_lp[s_gc_nall] = si->CpuSet.LogicalProcessorIndex; s_gc_nall++;
++            int known = 0;
++            for (int k = 0; k < ncore_ids; k++) if (core_ids[k] == si->CpuSet.CoreIndex) known = 1;
++            if (!known) core_ids[ncore_ids++] = si->CpuSet.CoreIndex;
++        }
++        o += si->Size ? si->Size : sizeof *si;
++    }
++    free(buf);
++    for (int i = 0; i < 64; i++) s_gc_sib[i] = -1;
++    for (int i = 0; i < s_gc_nall; i++)
++        for (int j = 0; j < s_gc_nall; j++)
++            if (i != j && core_of[i] == core_of[j]) s_gc_sib[s_gc_lp[i]] = (int8_t)s_gc_lp[j];
++    if (ncore_ids < s_gc_ncores + 4) return;            /* keep at least four cores for everything else */
++    for (int k = 0; k < s_gc_ncores; k++) {
++        const uint8_t core = core_ids[ncore_ids - 1 - k];
++        int n = 0;
++        s_gc_core[k].id[0] = s_gc_core[k].id[1] = 0xFFFFFFFFu;
++        for (int i = 0; i < s_gc_nall && n < 2; i++)
++            if (core_of[i] == core) { s_gc_core[k].id[n] = s_gc_all[i]; s_gc_core[k].lp[n] = s_gc_lp[i]; n++; }
++    }
++    fprintf(stderr, "[giant-core] jobs of %.1f ms or more: %s (%d cores, %d logical processors)%c", ms,
++            s_gc_mode == 0 ? "observed only" : s_gc_mode == 2 ? "pinned to a reserved physical core" :
++            s_gc_mode == 3 ? "pinned to a reserved physical core, the other threads masked off it" : "moved to a reserved physical core (CPU sets)",
++            s_gc_ncores, s_gc_nall, 10);
++    if (s_gc_mode == 3) {
++        DWORD_PTR sys = 0;
++        if (!GetProcessAffinityMask(GetCurrentProcess(), &s_gc_allmask, &sys) || !s_gc_allmask) return;
++        HANDLE h = CreateThread(NULL, 0, spu_gc_scan, NULL, 0, NULL);
++        if (!h) return;
++        CloseHandle(h);
++    }
++    s_gc_on = 1;
++}
++/* Mode x: the process's threads, looked up twice a second by a helper thread, so that a reserved core in use can be
++ * taken out of the affinity mask of every other thread (the default CPU sets of modes soft and hard did not keep the
++ * other processor of the core free: still 71 % busy, measured 2026-12-08). */
++static HANDLE s_gc_th[512];
++static DWORD s_gc_tid[512];
++static volatile LONG s_gc_nth = 0;
++static volatile LONG s_gc_holder[4];
++static DWORD_PTR s_gc_allmask = 0;
++static DWORD WINAPI spu_gc_scan(LPVOID arg)
++{
++    (void)arg;
++    const DWORD pid = GetCurrentProcessId();
++    for (;;) {
++        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
++        if (snap != INVALID_HANDLE_VALUE) {
++            THREADENTRY32 te; te.dwSize = sizeof te;
++            if (Thread32First(snap, &te)) do {
++                if (te.th32OwnerProcessID != pid) continue;
++                const LONG n = s_gc_nth; int known = 0;
++                for (LONG i = 0; i < n; i++) if (s_gc_tid[i] == te.th32ThreadID) { known = 1; break; }
++                if (known || n >= 512) continue;
++                HANDLE h = OpenThread(THREAD_SET_INFORMATION | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
++                if (!h) continue;
++                s_gc_th[n] = h; s_gc_tid[n] = te.th32ThreadID;
++                InterlockedExchange(&s_gc_nth, n + 1);
++            } while (Thread32Next(snap, &te));
++            CloseHandle(snap);
++        }
++        Sleep(500);
++    }
++}
++/* Every thread but the holders: all processors minus the reserved cores in use. */
++static void spu_gc_apply_masks(void)
++{
++    while (InterlockedCompareExchange(&s_gc_lock, 1, 0) != 0) _mm_pause();
++    DWORD_PTR mask = s_gc_allmask;
++    for (int k = 0; k < s_gc_ncores; k++)
++        if (s_gc_core[k].busy) mask &= ~(((DWORD_PTR)1 << s_gc_core[k].lp[0]) | ((DWORD_PTR)1 << s_gc_core[k].lp[1]));
++    const LONG n = s_gc_nth;
++    for (LONG i = 0; i < n; i++) {
++        int holder = 0;
++        for (int k = 0; k < s_gc_ncores; k++) if (s_gc_core[k].busy && (DWORD)s_gc_holder[k] == s_gc_tid[i]) holder = 1;
++        if (!holder) SetThreadAffinityMask(s_gc_th[i], mask);
++    }
++    InterlockedExchange(&s_gc_lock, 0);
++}
++/* The process default: every logical processor but the ones of the reserved cores in use. */
++static void spu_gc_apply_default(void)
++{
++    if (s_gc_mode == 3) { spu_gc_apply_masks(); return; }
++    ULONG ids[64]; ULONG n = 0;
++    while (InterlockedCompareExchange(&s_gc_lock, 1, 0) != 0) _mm_pause();
++    int any = 0;
++    for (int i = 0; i < s_gc_nall; i++) {
++        int taken = 0;
++        for (int k = 0; k < s_gc_ncores; k++)
++            if (s_gc_core[k].busy && (s_gc_core[k].id[0] == s_gc_all[i] || s_gc_core[k].id[1] == s_gc_all[i])) taken = 1;
++        if (taken) any = 1; else ids[n++] = s_gc_all[i];
++    }
++    if (any) SetProcessDefaultCpuSets(GetCurrentProcess(), ids, n);
++    else     SetProcessDefaultCpuSets(GetCurrentProcess(), NULL, 0);
++    InterlockedExchange(&s_gc_lock, 0);
++}
++static void spu_gc_idle(int cpu, uint64_t* own, uint64_t* sib)
++{
++    ULONG64 idle[64]; ULONG len = sizeof idle;
++    *own = *sib = 0;
++    if (!QueryIdleProcessorCycleTime(&len, idle)) return;
++    const int n = (int)(len / sizeof(ULONG64));
++    if (cpu >= 0 && cpu < n) *own = idle[cpu];
++    if (cpu >= 0 && cpu < 64 && s_gc_sib[cpu] >= 0 && s_gc_sib[cpu] < n) *sib = idle[s_gc_sib[cpu]];
++}
++static void spu_gc_leave(void)
++{
++    if (!t_gc.tracked) return;
++    t_gc.tracked = 0;
++    const uint64_t d = __builtin_ia32_rdtsc() - t_gc.tsc0;
++    uint64_t own, sib;
++    spu_gc_idle(t_gc.cpu0, &own, &sib);
++    const int g = t_gc.granted;
++    if (d > 0) {
++        InterlockedAdd64(&s_gc_n[g], 1);
++        InterlockedAdd64(&s_gc_sib_idle[g], (LONG64)((sib - t_gc.sib0) * 1000u / d));
++        InterlockedAdd64(&s_gc_own_idle[g], (LONG64)((own - t_gc.own0) * 1000u / d));
++        if ((int)GetCurrentProcessorNumber() != t_gc.cpu0) InterlockedAdd64(&s_gc_moved[g], 1);
++    }
++    if (t_gc.core >= 0) {
++        if (s_gc_mode == 2)      SetThreadAffinityMask(GetCurrentThread(), t_gc.oldmask);
++        else if (s_gc_mode == 1) SetThreadSelectedCpuSets(GetCurrentThread(), NULL, 0);
++        InterlockedExchange(&s_gc_holder[t_gc.core], 0);
++        InterlockedExchange(&s_gc_core[t_gc.core].busy, 0);
++        t_gc.core = -1;
++        spu_gc_apply_default();                         /* mode x: this thread gets the common mask back here */
++    }
++    const LONG64 tot = s_gc_n[0] + s_gc_n[1];
++    if (tot > 0 && (tot % 400) == 0) {
++        for (int k = 0; k < 2; k++)
++            if (s_gc_n[k])
++                fprintf(stderr, "[giant-core] %lld long jobs %s: the other processor of their core idle %.1f %% of the job, their own %.1f %%, %.1f %% ended elsewhere%c",
++                        (long long)s_gc_n[k], k ? "on a reserved core" : "left where they were",
++                        s_gc_sib_idle[k] / 10.0 / s_gc_n[k], s_gc_own_idle[k] / 10.0 / s_gc_n[k], 100.0 * s_gc_moved[k] / s_gc_n[k], 10);
++    }
++}
++static void spu_gc_enter(uint32_t key)
++{
++    if (s_gc_on < 0) spu_gc_init();
++    if (s_gc_on <= 0) return;
++    if (t_gc.tracked) spu_gc_leave();
++    if (spu_jobcost_lookup(key) < s_gc_min) return;
++    t_gc.core = -1; t_gc.granted = 0;
++    for (int k = 0; s_gc_mode != 0 && k < s_gc_ncores; k++) {
++        if (InterlockedCompareExchange(&s_gc_core[k].busy, 1, 0) != 0) continue;
++        t_gc.core = k; t_gc.granted = 1;
++        InterlockedExchange(&s_gc_holder[k], (LONG)GetCurrentThreadId());
++        spu_gc_apply_default();
++        if (s_gc_mode >= 2) t_gc.oldmask = SetThreadAffinityMask(GetCurrentThread(), (DWORD_PTR)1 << s_gc_core[k].lp[0]);
++        else                SetThreadSelectedCpuSets(GetCurrentThread(), &s_gc_core[k].id[0], 1);
++        const LONG g = InterlockedIncrement(&s_gc_grants);
++        if (g <= 8)
++            fprintf(stderr, "[giant-core] grant %ld: job %08X (%.1f ms learned) on reserved core %d, now on processor %u%c", (long)g, key,
++                    spu_jobcost_lookup(key) / 16000.0, k, (unsigned)GetCurrentProcessorNumber(), 10);
++        break;
++    }
++    t_gc.cpu0 = (int)GetCurrentProcessorNumber();
++    spu_gc_idle(t_gc.cpu0, &t_gc.own0, &t_gc.sib0);
++    t_gc.tsc0 = __builtin_ia32_rdtsc();
++    t_gc.tracked = 1;
++}
++#else
++static void spu_gc_enter(uint32_t key) { (void)key; }
++static void spu_gc_leave(void) { }
++#endif
++
 +/* One finished job (img >= 200): the trace span (when tracing) and the cost model (when enabled). */
 +static void spu_ft_emit_job(uint32_t b_field, uint64_t t0, uint64_t t1)
 +{
 +    if (PS3_FT_ON()) ps3_ft_span(PS3_FT_SPU_JOB, (uint32_t)GetCurrentThreadId() & 0xFFFFu, t_ftj.img, b_field, t0, t1);
 +    if (g_spu_jc_on > 0) spu_jc_note(t_ftj.key, t0, t1);
++    spu_gc_leave();
 +}
 +
 +/* SPU_JOBSTATS=1 (local patch #70): per WWS job module (image id, 0 = outside any job), what the
@@ -17257,6 +17475,7 @@ index 84b7ac96..22f34112 100644
 +                        (g_ftj_key_on > 0 ? t_ftj.key : t_ftj.entry) | 0x80000000u, t_ftj.t0, now);   /* bit 31: closed by the next entry */
 +        t_ftj.t0 = now; t_ftj.img = (uint32_t)ctx->resident_code[s].image_id;
 +        t_ftj.ret = lr; t_ftj.entry = pc; t_ftj.ctx = ctx; t_ftj.key = spu_ft_jobkey(ctx);
++        if (g_spu_jc_on > 0) spu_gc_enter(t_ftj.key);   /* SPU_GIANT_CORE (#136) */
 +        return;
 +    }
 +}
@@ -17294,7 +17513,7 @@ index 84b7ac96..22f34112 100644
  void spu_indirect_branch(spu_context* ctx)
  {
      /* Real SPU bi/bisl mask the target to the 256 KB local store; the high bits
-@@ -2692,6 +3251,29 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2692,6 +3470,29 @@ void spu_indirect_branch(spu_context* ctx)
       * and falls into branch-to-0. All lifted funcs live below SPU_LS_SIZE, so
       * masking is a no-op for already-valid targets. */
      ctx->pc &= SPU_LS_MASK;
@@ -17324,7 +17543,7 @@ index 84b7ac96..22f34112 100644
      /* Interrupt-return register restore (see spu_drain.c spu_irq_regs_save):
       * the WWS handler's save/restore shim lives at unlifted top-of-LS, so we
       * enforce the preserve-all-registers hardware contract here -- the first
-@@ -2857,7 +3439,8 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2857,7 +3658,8 @@ void spu_indirect_branch(spu_context* ctx)
          if (ti) ctx->resident_task = ti;
      }
      /* Use the same ownership order as the interpreter's rejoin probe. */
