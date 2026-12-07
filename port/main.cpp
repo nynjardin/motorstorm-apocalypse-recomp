@@ -665,6 +665,12 @@ static DWORD WINAPI frame_clock(LPVOID)
         _putenv_s("RSX_FRAMEGEN", "1");
         if (!getenv("RSX_FRAMEGEN_STENCIL")) _putenv_s("RSX_FRAMEGEN_STENCIL", "ff:0");
     }
+    /* The finer sun-shadow atlas (toolkit patch #128: x2 at 1080p, x4 at 5120x1440, ~1 FPS) belongs to
+     * "Everything at maximum" (PORT_QUALITY=max, user's choice 2026-12-07); otherwise the title's own atlas. */
+    if (!getenv("RSX_SHADOW_SCALE")) {
+        const char* q = getenv("PORT_QUALITY");
+        if (!(q && !strcmp(q, "max"))) _putenv_s("RSX_SHADOW_SCALE", "1");
+    }
     /* PORT_FPS_COUNTER=tl|tr: the frames per second on the picture, top left / top right (the
      * launcher's Display page; toolkit patch #104, RSX_FPS_OVERLAY). Unset = none. */
     if (const char* e = getenv("PORT_FPS_COUNTER"); e && *e && !getenv("RSX_FPS_OVERLAY")) _putenv_s("RSX_FPS_OVERLAY", e);
