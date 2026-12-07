@@ -32,7 +32,21 @@ rem driving 22.3 / 22.0 -> 25.6 / 22.7 FPS (2026-11-22 night). EvoDefault:4 = be
 rem 2026-12-07: EvoDefault:5. Since the render side no longer bounds the frame (toolkit patches #129-#131) the job
 rem chain does: the fifth lane starts the last big renderablejob 1.5-2 ms earlier, frame -1 ms over ten runs at
 rem 5120x1440 quality max (+0.7 to +1 FPS). EvoDefault:4,EvoHigh:2 = the default of before.
+rem 2026-12-08: a sixth lane (SPURS_NSPUS=6: the title asks for 5 SPUs, a PS3 has 6; EvoDefault:6). In the heaviest
+rem shot of Interstate (15 000 draws, 5120x1440 quality max) the longest renderablejob (17 ms) waited 4 ms for a free
+rem lane behind light jobs: last job end 40.3 -> 38.8 ms, frame -1.2 ms; Haight driving 26 -> 28-29 FPS with the rest
+rem of that night's changes. SPURS_NSPUS=5 + SPURS_MAXCONT=EvoDefault:5,EvoHigh:2 = the default of before, and
+rem still the default on a machine with fewer than 12 logical processors (measured on 16: on fewer the game's
+rem own threads would share cores).
+set "PORT_BIGCPU=0"
+if %NUMBER_OF_PROCESSORS% GEQ 12 set "PORT_BIGCPU=1"
+if not defined SPURS_NSPUS if "%PORT_BIGCPU%"=="1" set "SPURS_NSPUS=6"
+if not defined SPURS_MAXCONT if "%PORT_BIGCPU%"=="1" set "SPURS_MAXCONT=EvoDefault:6,EvoHigh:2"
 if not defined SPURS_MAXCONT set "SPURS_MAXCONT=EvoDefault:5,EvoHigh:2"
+rem Checksums of the textures a frame binds again, on 3 helper threads (toolkit patch #110, same sums): render
+rem thread's recording 31 -> 26 ms in that shot. It did not show while the job chain bounded the frame; with the sixth
+rem lane it does (frame 39.6 -> 38.7 ms). 0 = on the render thread, as before 2026-12-08 (and on a small machine).
+if not defined TEX_CSUM_THREADS if "%PORT_BIGCPU%"=="1" set "TEX_CSUM_THREADS=3"
 rem Memo of the dxtblendjob SPU job (1.06; port\dxtblend_memo.cpp, scripts\patch_dxtblend_skip.py): a job whose
 rem inputs (two DXT blocks + the blend factor) and output block are what they were at its last run is not run
 rem again (34 jobs a frame on Therapie shopping, 28.7 -> 0.9 ms of lane time, frame -2.5 to -3 ms, 27 -> 30 FPS at

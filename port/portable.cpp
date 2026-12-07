@@ -56,9 +56,7 @@ std::string g_elf;                  /* empty: not in portable mode */
 
 bool env_has(const char* name)
 {
-    char buf[4];
-    size_t n = 0;
-    return getenv_s(&n, buf, sizeof buf, name) != EINVAL && n > 0;
+    return std::getenv(name) != nullptr;    /* through getenv_cache.cpp, which follows _putenv_s (the CRT's own copy does not) */
 }
 void env_default(const char* name, const std::string& value)
 {
@@ -299,6 +297,13 @@ struct Portable {
         }
 
         /* The port's defaults (port\run.bat explains each). */
+        /* A sixth SPU lane and three helper threads for the texture checksums (2026-12-08): only on a machine with
+         * at least 12 logical processors (measured on 16; on fewer the game's own threads would share cores). */
+        if (GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) >= 12) {
+            env_default("SPURS_NSPUS", "6");
+            env_default("SPURS_MAXCONT", "EvoDefault:6,EvoHigh:2");
+            env_default("TEX_CSUM_THREADS", "3");
+        }
         static const char* const kDefaults[][2] = {
             { "SPU_INTERP_UNLIFTED", "1" }, { "PORT_JOBMODS", "1" },
             { "SPURS_MAXCONT", "EvoDefault:5,EvoHigh:2" }, { "PORT_DXT_MEMO", "1" }, { "SPU_MFC_LOOKUP_CACHE", "1" },

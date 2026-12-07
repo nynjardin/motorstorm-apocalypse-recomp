@@ -210,6 +210,7 @@ add_executable(${PROJECT_NAME}
     job_order.cpp       # 1.06 only: PORT_JOB_ORDER, order of the renderablejob records (docs/spu.md)
     dxtblend_memo.cpp   # 1.06 only: PORT_DXT_MEMO, dxtblendjob jobs whose inputs did not change are not run again (on by default since 2026-12-08)
     stall_watch.cpp     # PORT_STALL_WATCH=<ms>: what every thread and the machine were doing while no frame came
+    getenv_cache.cpp    # every getenv / _putenv_s of the exe through one lock-free cache (PORT_GETENV_CACHE=0 = the OS each time)
     movie_trace.cpp     # MOVIE_TRACE: in-memory trace of the title's movie player (docs/hle.md "Real movies")
     psarc_patch.cpp     # replacement of files inside ms3.psarc at read time (scripts/psarc_patch.py)
     rpk_shaders.cpp     # every shader program of the game read from its .rpk packs, for the launch-time compile (toolkit #87)
