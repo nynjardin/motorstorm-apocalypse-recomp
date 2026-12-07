@@ -34,8 +34,43 @@ bool diag_on()
 }
 }   // namespace
 
+/* PORT_FENCE_CHAIN=<n>: who waits on a fence. The first n distinct guest call chains (thread + return addresses,
+ * walked on the guest stack: back chain at sp, saved LR at caller frame + 0x10) of a fence Wait, each printed once
+ * ("[fence-chain]"). Written 2026-12-08 to find the loop of the main thread that waits for the culling jobs of each
+ * view before it queues the view's render jobs. */
+namespace {
+void fence_chain(ppu_context* c)
+{
+    static int budget = -1;
+    if (budget < 0) { const char* e = std::getenv("PORT_FENCE_CHAIN"); budget = e ? std::atoi(e) : 0; }
+    if (budget == 0) return;
+    uint32_t lr[10]; int n = 0;
+    lr[n++] = (uint32_t)c->lr;
+    uint32_t sp = (uint32_t)c->gpr[1];
+    for (int d = 0; d < 9; d++) {
+        if (sp < 0x10000 || (sp & 3)) break;
+        const uint32_t up = vm_read32(sp + 4);
+        if (up <= sp || up - sp > 0x100000) break;
+        lr[n++] = vm_read32(up + 0x14);
+        sp = up;
+    }
+    uint64_t h = 1469598103934665603ull ^ (uint64_t)c->thread_id;
+    for (int i = 0; i < n; i++) h = (h ^ lr[i]) * 1099511628211ull;
+    static std::mutex mu;
+    static std::unordered_map<uint64_t, uint32_t> seen;
+    std::lock_guard<std::mutex> g(mu);
+    uint32_t& cnt = seen[h];
+    if (cnt++ == 0 && (int)seen.size() <= budget) {
+        std::fprintf(stderr, "[fence-chain] #%u tid=%d fence=0x%08X:", (unsigned)seen.size(), (int)c->thread_id, (uint32_t)c->gpr[3]);
+        for (int i = 0; i < n; i++) std::fprintf(stderr, " %08X", lr[i]);
+        std::fprintf(stderr, "\n");
+    }
+}
+}   // namespace
+
 int port_hook_00639FDC(ppu_context* c)
 {
+    fence_chain(c);
     if (!diag_on()) return 0;
     const uint32_t obj = (uint32_t)c->gpr[3], ev = vm_read32(obj + 0xC);
     std::lock_guard<std::mutex> g(g_mu);

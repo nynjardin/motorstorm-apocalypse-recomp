@@ -1,5 +1,5 @@
-﻿base commit (upstream sp00nznet/ps3recomp): de4f090328ea08bef6b2f15caec0b85e343a7ece
-written: 2026-12-08 06:28
+base commit (upstream sp00nznet/ps3recomp): de4f090328ea08bef6b2f15caec0b85e343a7ece
+written: 2026-12-08 07:19
 modified files: 47, untracked files: 13
 
 To rebuild the patched toolkit: check that commit out, `git apply ps3recomp_local.diff`, copy new_files\ over it.

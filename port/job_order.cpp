@@ -39,8 +39,65 @@ int order_mode()
     return m;
 }
 
+/* PORT_SET_ORDER (2026-12-08): the order of the culling job sets. JobBatchHandler (func_00637038) takes the job sets
+ * the game queued (count at this+0x48, pointers from this+0x4C), and builds them (func_0063A410) in the queue's order
+ * inside a category; the SPU job manager then runs the records in the order they were built. The five pvsjob sets of
+ * a frame (one per view, eight jobs each) come as "four secondary views, then the main view": the main view's longest
+ * job (7 ms on the heaviest scenes) starts 2 ms after the first one, behind 33 short jobs, and the main thread waits
+ * for it before it releases the render jobs of the main view, the longest of the frame.
+ * 1 = among the queued sets whose records are all pvsjob (PORT_SET_ORDER_MOD, default 0x011B4B80), the set with the
+ * longest job first (cost learned on the previous frames, toolkit #79), the others following by decreasing cost;
+ * 2 = only the heaviest set moves to the front; 3 = learn and log, change nothing. 0 = off.
+ * PORT_SET_ORDER_LOG = n lines (default 12). */
+int set_order_mode()
+{
+    static int m = -1;
+    if (m < 0) { const char* e = std::getenv("PORT_SET_ORDER"); m = e ? std::atoi(e) : 0; }
+    return m;
+}
+
 // The cost model (every SPU job timed) only runs when a mode that uses it is chosen.
-const int g_cost_init = (order_mode() >= 6 ? (spu_jobcost_enable(1), 1) : 0);
+const int g_cost_init = ((order_mode() >= 6 || set_order_mode() != 0) ? (spu_jobcost_enable(1), 1) : 0);
+
+struct SetInfo { uint32_t ea; uint32_t cost; bool culling; };
+SetInfo g_sets[64];                 // JobBatchHandler thread only (func_0063A410 has one call site, in func_00637038)
+thread_local uint32_t t_set_region = 0, t_set_total = 0;   // what func_00636110 was given, inside the current func_0063A410
+
+SetInfo* set_find(uint32_t ea, bool create)
+{
+    SetInfo* free_ = nullptr;
+    for (SetInfo& s : g_sets) {
+        if (s.ea == ea) return &s;
+        if (!s.ea && !free_) free_ = &s;
+    }
+    if (!create || !free_) return nullptr;
+    free_->ea = ea; free_->cost = 0; free_->culling = false;
+    return free_;
+}
+
+// After a job set is built: is it a set of culling jobs, and how long is its longest job?
+void set_learn(uint32_t self)
+{
+    static uint32_t module = 0;
+    if (!module) { const char* e = std::getenv("PORT_SET_ORDER_MOD"); module = e ? (uint32_t)std::strtoul(e, nullptr, 16) : 0x011B4B80u; }
+    const uint32_t region = t_set_region, total = t_set_total;
+    bool culling = region >= 0x10000 && !(region & 0x7F) && total >= 0x180 && total <= 0x18000 && total % 0x180 == 0;
+    uint32_t cost = 0;
+    if (culling) {
+        const uint32_t n = total / 0x180;
+        for (uint32_t k = 0; k < n; k++) {
+            const uint32_t b = region + 0x180 * k;
+            if (vm_read32(b + 0x164) != b || vm_read32(b + 0x0C) != module) { culling = false; break; }
+            const uint32_t c1 = spu_jobcost_lookup(vm_read32(b + 0x1C));
+            if (c1 > cost) cost = c1;
+        }
+    }
+    if (!culling) {
+        if (SetInfo* s = set_find(self, false)) s->culling = false;
+        return;
+    }
+    if (SetInfo* s = set_find(self, true)) { s->culling = true; s->cost = cost; }
+}
 
 int log_budget()
 {
@@ -83,17 +140,66 @@ bool trace_on()
 
 int port_hook_0063A410(ppu_context* c)
 {
-    if (!trace_on() || order_mode() != 0 || !PS3_FT_ON()) return 0;
+    const bool tr = trace_on() && order_mode() == 0 && PS3_FT_ON();
+    const bool so = set_order_mode() != 0;
+    if (!tr && !so) return 0;
     static thread_local bool inside_ = false;
     if (inside_) return 0;
-    const uint64_t t0 = ps3_ft_now();
+    const uint64_t t0 = tr ? ps3_ft_now() : 0;
     const uint32_t b = (uint32_t)c->gpr[3];
+    t_set_region = t_set_total = 0;
     inside_ = true;
     func_0063A410(c);
     DRAIN_TRAMPOLINE(c);
     inside_ = false;
-    ps3_ft_span(30, (uint32_t)c->thread_id, 1, b, t0, ps3_ft_now());
+    if (so) set_learn(b);
+    if (tr) ps3_ft_span(30, (uint32_t)c->thread_id, 1, b, t0, ps3_ft_now());
     return 1;
+}
+
+/* PORT_SET_ORDER: the queued job sets, before JobBatchHandler takes them. Only entries below the count read here are
+ * moved, and only among the places the culling sets already hold: a game thread that queues a set at the same time
+ * writes at or above the count. */
+int port_hook_00637038(ppu_context* c)
+{
+    const int mode = set_order_mode();
+    if (mode == 0) return 0;
+    const uint32_t self = (uint32_t)c->gpr[3];
+    const uint32_t count = vm_read32(self + 0x48);
+    if (count < 2 || count > 256) return 0;
+    struct Q { uint32_t pos, ea, cost; };
+    Q q[16];
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < count && n < 16; i++) {
+        const uint32_t ea = vm_read32(self + 0x4C + 4 * i);
+        const SetInfo* s = set_find(ea, false);
+        if (s && s->culling) q[n++] = { i, ea, s->cost };
+    }
+    if (n < 2) return 0;
+    Q o[16];
+    for (uint32_t i = 0; i < n; i++) o[i] = q[i];
+    if (mode == 1)
+        std::stable_sort(o, o + n, [](const Q& a, const Q& b) { return a.cost > b.cost; });
+    else if (mode == 2) {
+        uint32_t best = 0;
+        for (uint32_t i = 1; i < n; i++) if (o[i].cost > o[best].cost) best = i;
+        std::rotate(o, o + best, o + best + 1);
+    }
+    static int nlog = -1;
+    static std::atomic<int> calls{0};
+    if (nlog < 0) { const char* e = std::getenv("PORT_SET_ORDER_LOG"); nlog = e ? std::atoi(e) : 12; }
+    const int call = calls.fetch_add(1);
+    if (call < nlog || (call % 2000 == 0 && call < 20000)) {
+        std::fprintf(stderr, "[set-order] batch of %u sets, %u culling sets (queue place:set=longest job ms):", count, n);
+        for (uint32_t i = 0; i < n; i++) std::fprintf(stderr, " %u:%08X=%.2f", q[i].pos, q[i].ea, q[i].cost / 16000.0);
+        std::fprintf(stderr, " ->");
+        for (uint32_t i = 0; i < n; i++) std::fprintf(stderr, " %08X", o[i].ea);
+        std::fprintf(stderr, "\n");
+    }
+    if (mode == 3) return 0;
+    for (uint32_t i = 0; i < n; i++)
+        if (o[i].ea != q[i].ea) vm_write32(self + 0x4C + 4 * q[i].pos, o[i].ea);
+    return 0;
 }
 
 int port_hook_00639614(ppu_context* c)
@@ -227,6 +333,7 @@ int port_hook_00639614(ppu_context* c)
 int port_hook_00636110(ppu_context* c)
 {
     static thread_local bool inside = false;
+    if (!inside) { t_set_region = (uint32_t)c->gpr[6]; t_set_total = (uint32_t)c->gpr[7]; }   // for set_learn (PORT_SET_ORDER)
     if (trace_on() && order_mode() == 0 && !inside && PS3_FT_ON()) {
         const uint64_t t0 = ps3_ft_now();
         const uint32_t b = (uint32_t)c->gpr[6];
