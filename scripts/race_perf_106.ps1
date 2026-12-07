@@ -174,10 +174,16 @@ Send-Steps (@('0x0040 4 2','0x4000 8 6','0x4000 8 8','0x0040 4 2','0x0040 4 2','
 Send-Steps @('0x4000 8 4','0x0010 4 2','0x0010 4 3','0x4000 8 1')
 $t0 = Get-Date
 # Race presentation: many draws for a few seconds in a row (loading screen ~7 draws).
-$hits = 0
+$hits = 0; $sawLoading = $false
 while ($hits -lt 3) {
     if (-not (Get-Process MotorStormApocalypse -ErrorAction SilentlyContinue)) { throw 'game exited during loading' }
     if (((Get-Date) - $t0).TotalSeconds -gt 400) { throw 'race presentation not reached' }
+    # A lost press of the menu walk leaves the game on a menu (2026-12-07: the vehicle list, 190 draws at 59 FPS):
+    # no loading screen (a few draws) within 40 s of the last X = stop now, not after 400 s.
+    if (-not $sawLoading -and ((Get-Date) - $t0).TotalSeconds -gt 40) {
+        & (Join-Path $PSScriptRoot 'screenshot.ps1') -Out (Join-Path $proof ("{0}_{1}_menu_walk_failed.png" -f $stamp, $SafeLabel)) | Out-Null
+        throw 'menu walk failed: no loading screen 40 s after the last X (picture *_menu_walk_failed.png); game left on its menu'
+    }
     Start-Sleep 2
     $tt = Get-Title
     # Freeze rule: title (FPS) unchanged for 10 s = frozen. Stop at once, game left running for
@@ -185,6 +191,7 @@ while ($hits -lt 3) {
     if ($tt -and $tt -eq $script:lastTitle) { $script:sameTitle++ } else { $script:sameTitle = 0; $script:lastTitle = $tt }
     if ($script:sameTitle -ge 5) { throw 'FROZEN during loading (title unchanged for 10 s); game left running' }
     $r = Parse-Title $tt
+    if ($r -and $r[1] -lt 60) { $sawLoading = $true }
     if ($r -and $r[1] -gt 500) { $hits++ } else { $hits = 0 }
 }
 Mark ("presentation after {0:N0}s" -f ((Get-Date) - $t0).TotalSeconds)

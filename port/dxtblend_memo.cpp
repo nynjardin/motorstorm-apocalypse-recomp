@@ -5,16 +5,17 @@
  * writes an 8 KB block C = blend(A, B, factor); ~1 ms of lane time each (35 ms a frame, the frame +3.5 ms). Inputs and factor do
  * not change from frame to frame, so the output does not either.
  *
- * The job's entry function (port/spu/jobmod_20bc927a2259_e11C0/spu_recomp.c, scripts/patch_dxtblend_skip.py puts the call there)
- * asks port_dxtblend_skip() first. At the job entry only the tail of the record body is in LS 0xC00 (checked 2026-11-29: +0x60 = 0xA00,
+ * The job's work function (port/spu/jobmod_20bc927a2259_e11C0/spu_recomp.c, scripts/patch_dxtblend_skip.py puts the calls there:
+ * its header has the shape of the function and the history of the hook) asks port_dxtblend_skip(ls, 0) before the blend and
+ * port_dxtblend_skip(ls, 1) before the output loop. At the job entry only the tail of the record body is in LS 0xC00 (checked 2026-11-29: +0x60 = 0xA00,
  * +0x70 = the EA of the object line; the module EA at +0x0C is NOT there yet) -- the EA of the 128-byte line {n at +0x60, n entries {EA, size << 8 | flags} at +8 i}: flags 1 =
  * input, 2 = output. Signature = hash of every input block + the output EA + sizes. Same signature as the last run of the job
  * that wrote the same output block, and the output block still hashes to what it did when last checked: the job is skipped (the
  * entry function returns at once, as if the job had ended). A real run is forced every PORT_DXT_MEMO_REFRESH skips (default 120)
  * so that nothing can stay stale for long.
  *
- * PORT_DXT_MEMO = 0 off (default) | 1 on | 2 log only (never skips; the first PORT_DXT_MEMO_LOG jobs, default 60) | 3 dry run (decides and logs the first skips, never skips).
-* Counters every 3 s on stderr ("[dxt-memo]") when on. */
+ * PORT_DXT_MEMO = 0 off (the exe's own default) | 1 on (the default of port\run.bat and port\portable.cpp since 2026-12-07) | 2 log only (never skips; the first PORT_DXT_MEMO_LOG jobs, default 60) | 3 dry run (decides and logs the first skips, never skips).
+* Counters every 30 s on stderr ("[dxt-memo]") when on. */
 #include "ppu_recomp.h"
 
 #include <atomic>
@@ -97,7 +98,7 @@ void report()
     const unsigned long long now = (unsigned long long)std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
     unsigned long long l = last.load();
-    if (now - l < 3000 || !last.compare_exchange_strong(l, now)) return;
+    if (now - l < 30000 || !last.compare_exchange_strong(l, now)) return;   // on by default: a line every 30 s, not every 3
     std::fprintf(stderr, "[dxt-memo] jobs %lu skipped %lu ran %lu (input changed %lu, output touched %lu) foreign layout %lu\n",
                  g_jobs.load(), g_skipped.load(), g_ran.load(), g_changed.load(), g_extmod.load(), g_foreign.load());
 }
@@ -107,8 +108,24 @@ extern "C" int port_dxtblend_skip(const uint8_t* ls, uint32_t r3)
 {
     const int mode = memo_mode();
     if (!mode) return 0;
-    g_jobs++;
+    // r3 = which hook: 0 = before the blend (0x4DFC), decides; 2 = in the blend callback (0x4978), asks whether its loop is to
+    // be left out; 1 = after it (0x4E50), asks the same so that the output loop and the PUT are skipped exactly when the blend
+    // was, and forgets the job. The decision is kept per host thread (a lane) under the job's line EA, read again from the
+    // job body at each hook: func_5308, between the hooks, belongs to the job runtime and may run something else in between.
+    struct Dec { uint32_t line; int skip; };
+    static thread_local Dec t_dec[4];
+    static thread_local unsigned t_next = 0;
     const uint32_t line = be32(ls + kBodyLs + 0x70);
+    if (r3 != 0) {
+        for (Dec& d : t_dec)
+            if (d.line == line && line) { const int s = d.skip; if (r3 == 1) { d.line = 0; d.skip = 0; } return s; }
+        return 0;
+    }
+    Dec* dec = nullptr;
+    for (Dec& d : t_dec) if (d.line == line) { dec = &d; break; }
+    if (!dec) dec = &t_dec[t_next++ & 3];
+    dec->line = 0; dec->skip = 0;
+    g_jobs++;
     if (line < 0x10000u || line >= 0xE0000000u) { foreign("line EA", ls, r3); return 0; }
     const uint32_t n = vm_read32(line + 0x60);
     if (n != 4) { foreign("n != 4", ls, r3); return 0; }
@@ -177,5 +194,6 @@ extern "C" int port_dxtblend_skip(const uint8_t* ls, uint32_t r3)
     }
     if (skip) g_skipped++; else g_ran++;
     report();
+    dec->line = line; dec->skip = skip;
     return skip;
 }

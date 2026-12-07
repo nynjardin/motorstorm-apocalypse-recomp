@@ -208,7 +208,8 @@ add_executable(${PROJECT_NAME}
     aspect.cpp          # 1.06 only: PORT_ASPECT, the display aspect ratio the title is told
     game_options.cpp    # 1.06 only: the PC GRAPHICS screen of the game's Options menu (port/menus/port_options.xml)
     job_order.cpp       # 1.06 only: PORT_JOB_ORDER, order of the renderablejob records (docs/spu.md)
-    dxtblend_memo.cpp   # 1.06 only: PORT_DXT_MEMO, skip dxtblendjob jobs whose inputs did not change (EXPERIMENT, freezes the game: docs/journal/2026-11-29.md)
+    dxtblend_memo.cpp   # 1.06 only: PORT_DXT_MEMO, dxtblendjob jobs whose inputs did not change are not run again (on by default since 2026-12-08)
+    stall_watch.cpp     # PORT_STALL_WATCH=<ms>: what every thread and the machine were doing while no frame came
     movie_trace.cpp     # MOVIE_TRACE: in-memory trace of the title's movie player (docs/hle.md "Real movies")
     psarc_patch.cpp     # replacement of files inside ms3.psarc at read time (scripts/psarc_patch.py)
     rpk_shaders.cpp     # every shader program of the game read from its .rpk packs, for the launch-time compile (toolkit #87)

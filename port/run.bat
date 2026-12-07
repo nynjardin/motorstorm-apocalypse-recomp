@@ -29,7 +29,24 @@ rem the previous default, to try first if jobs misbehave (wrong physics/animatio
 rem EvoHigh (maxContention 1) chained 4-12 small jobs on one lane while the main thread waited
 rem (~5 ms a frame): 2 lanes. No gain while the RSX thread was the limit; with toolkit patch #31
 rem driving 22.3 / 22.0 -> 25.6 / 22.7 FPS (2026-11-22 night). EvoDefault:4 = before.
-if not defined SPURS_MAXCONT set "SPURS_MAXCONT=EvoDefault:4,EvoHigh:2"
+rem 2026-12-07: EvoDefault:5. Since the render side no longer bounds the frame (toolkit patches #129-#131) the job
+rem chain does: the fifth lane starts the last big renderablejob 1.5-2 ms earlier, frame -1 ms over ten runs at
+rem 5120x1440 quality max (+0.7 to +1 FPS). EvoDefault:4,EvoHigh:2 = the default of before.
+if not defined SPURS_MAXCONT set "SPURS_MAXCONT=EvoDefault:5,EvoHigh:2"
+rem Memo of the dxtblendjob SPU job (1.06; port\dxtblend_memo.cpp, scripts\patch_dxtblend_skip.py): a job whose
+rem inputs (two DXT blocks + the blend factor) and output block are what they were at its last run is not run
+rem again (34 jobs a frame on Therapie shopping, 28.7 -> 0.9 ms of lane time, frame -2.5 to -3 ms, 27 -> 30 FPS at
+rem 5120x1440 quality max; a real run is forced every 120 skips). 0 = every job runs, as before 2026-12-07.
+if not defined PORT_DXT_MEMO set "PORT_DXT_MEMO=1"
+rem Stall recorder (port\stall_watch.cpp): when the game shows no new frame for this many ms, the log gets "[stall]" lines:
+rem who had the processors (the game or another program), page faults, and what each thread of the game was doing
+rem (scripts\stall_resolve.py names the stacks). Costs nothing while frames come. 0 = off.
+if not defined PORT_STALL_WATCH set "PORT_STALL_WATCH=600"
+rem Process priority above normal: the recorder caught the stall of the night of 2026-12-08 (a frame of 1.1 s): Windows
+rem Defender on 9 processors + a browser on 3, the game left with 1.4. Test with 12 busy processes for 20 s during the
+rem Therapie presentation (5120x1440 quality max, 30 FPS cap): normal 6-9 FPS, above 20-23, high 22-24 (the rest is the
+rem load sitting on the sibling hyperthreads). PORT_PRIORITY=normal = as before, high = the class above.
+if not defined PORT_PRIORITY set "PORT_PRIORITY=above"
 rem Every MFC channel access looks its engine up under a lock + list walk unless this cache is on
 rem (toolkit default off). Race 2026-11-21: 16.7 / 11.3 / 12.6 FPS, the best run of the day.
 if not defined SPU_MFC_LOOKUP_CACHE set "SPU_MFC_LOOKUP_CACHE=1"

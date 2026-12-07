@@ -78,6 +78,7 @@ extern "C" const char* g_hle_inflight[];   /* ppu_hle.cpp (PORT_WATCH) */
 extern "C" const char* g_last_hle_name;
 extern "C" void ppu_report_guest_lrs(void);
 extern "C" void port_hwwatch_start(void);   /* port_hwwatch.cpp */
+extern "C" void port_stall_watch_start(void);   /* stall_watch.cpp */
 extern "C" void port_listdump(void);
 extern "C" {
 void     lv2_init_syscalls(void);             /* the lv2 syscall table */
@@ -242,11 +243,17 @@ static void present_guest_frame(void)
  * in MotorStorm Apocalypse's race. Now the pause ends as soon as the FIFO has work
  * (put != get in the control register), and lasts 4 ms at most as before.
  * PORT_FIFO_WAIT=0: the fixed Sleep(4); 1 (default): poll put every 1 ms sleep;
- * 2: poll while yielding (no sleep: lowest latency, one busy host thread).
+ * 2: poll while yielding (no sleep: lowest latency, one busy host thread);
+ * 3 (2026-12-07, toolkit patch #129): as 1, and a flip request ends the pause at once (the
+ *    toolkit's flip event): the finished frame is handed to the render thread when the title
+ *    asks for the flip, not at the end of a 4 ms sleep (5120x1440 quality max: the render loop
+ *    bounds the frame, the handoff started 4-4.5 ms after the request).
  * A drain that could not advance (walker parked on a semaphore, flip pending) must not turn
  * this into a spin: after a pass that left get where it was, the pause is a plain sleep. */
 extern "C" uint32_t cellGcm_control_guest_addr(void);
 extern "C" int      cellGcm_sema_wait_state(void);   /* toolkit patch #44 */
+extern "C" void*    cellGcm_flip_wake_event(void);   /* toolkit patch #129 */
+static unsigned s_fifo_last_flip = 0;                /* flip requests the frame clock has presented */
 static inline uint32_t fifo_ctl(uint32_t off)
 {
     extern uint8_t* vm_base;
@@ -268,16 +275,23 @@ static void fifo_wait(void)
         for (int i = 0; i < 4 && cellGcm_sema_wait_state() == 1; i++) Sleep(1);
         return;
     }
+    /* mode 3: a flip the frame clock has not presented yet = present it now */
+    static HANDLE flip_ev = NULL;
+    if (mode >= 3) {
+        if (!flip_ev) flip_ev = (HANDLE)cellGcm_flip_wake_event();
+        if (cellGcm_flip_request_count() != s_fifo_last_flip) return;
+    }
     if (mode <= 0 || !vm_base) { Sleep(4); return; }
     const uint32_t get = fifo_ctl(4), put = fifo_ctl(0);
     /* same get and put as before the last pass: it made no progress, nothing new was queued */
     const int stuck = (get != put && get == last_get && put == last_put);
     last_get = get; last_put = put;
     if (get != put && !stuck) return;            /* work queued: drain now */
-    if (stuck) { Sleep(1); return; }
+    if (stuck) { if (mode >= 3 && flip_ev) WaitForSingleObject(flip_ev, 1); else Sleep(1); return; }
     LARGE_INTEGER f, t0, t; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&t0);
     for (;;) {
-        if (mode >= 2) SwitchToThread(); else Sleep(1);
+        if (mode >= 3 && flip_ev) { if (WaitForSingleObject(flip_ev, 1) == WAIT_OBJECT_0) return; }
+        else if (mode == 2) SwitchToThread(); else Sleep(1);
         if (fifo_ctl(0) != fifo_ctl(4)) return;
         QueryPerformanceCounter(&t);
         if ((t.QuadPart - t0.QuadPart) * 1000 >= f.QuadPart * 4) return;
@@ -794,7 +808,7 @@ static DWORD WINAPI frame_clock(LPVOID)
     ULONGLONG keep_until = GetTickCount64() + 15000, keep_last = 0;
 #endif
 
-    unsigned  last_flip = 0;
+    unsigned& last_flip = s_fifo_last_flip;     /* fifo_wait (mode 3) compares it with the request count */
     ULONGLONG next_tick = GetTickCount64();
 
     for (;;) {
@@ -1066,6 +1080,17 @@ int main(int argc, char** argv)
     lv2_init_syscalls();     /* the lv2 syscall table */
     { extern void ps3_sampler_start(void); ps3_sampler_start(); }   /* PS3_SAMPLE=<ms> profiler */
     port_hwwatch_start();    /* PORT_HWWATCH=<ea,...>: hardware write watchpoints (port_hwwatch.cpp) */
+    port_stall_watch_start();   /* PORT_STALL_WATCH=<ms>: what stops the frames (stall_watch.cpp) */
+    /* PORT_PRIORITY=normal|above|high: the priority class of the process. The stall recorder caught what stops a race for a
+     * second (2026-12-08): Windows Defender (MsMpEng.exe) took 9 processors and a browser 3 for a moment, the machine was
+     * 98 % busy and the game, at the same priority as them, got 1.4 -- its main thread "ready", 1017 context switches in
+     * 448 ms: every polling wait of the game hands its processor to the others. Above normal, the game's threads are
+     * served before any normal-priority program. Unset = the class the process was started with. */
+    if (const char* pr = getenv("PORT_PRIORITY"); pr && *pr) {
+        const DWORD cls = !_stricmp(pr, "high") ? HIGH_PRIORITY_CLASS : !_stricmp(pr, "above") ? ABOVE_NORMAL_PRIORITY_CLASS
+                        : !_stricmp(pr, "normal") ? NORMAL_PRIORITY_CLASS : 0;
+        if (cls && SetPriorityClass(GetCurrentProcess(), cls)) fprintf(stderr, "[port] process priority: %s%c", pr, 10);
+    }
     /* PORT_WATCH=<s>: every <s> seconds, which HLE each guest thread is inside and every guest
      * thread's lr (ppu_report_guest_lrs) -- names a hang that no blocking probe sees. */
     if (const char* w = getenv("PORT_WATCH"); w && atoi(w) > 0) {
