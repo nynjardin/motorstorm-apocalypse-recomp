@@ -23,7 +23,8 @@
           "LodScaleMin": "1.000000",
           "LodScaleMax": "1.000000",
           "EmissionRateMin": "1.000000",
-          "EmissionRateMax": "1.000000"
+          "EmissionRateMax": "1.000000",
+          "shadowFadeDistModifier": "3.0"
         }
       },
       {
