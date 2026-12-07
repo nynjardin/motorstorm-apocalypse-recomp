@@ -1060,7 +1060,7 @@ index 87595f37..271f737a 100644
  }
  
 diff --git a/libs/spurs/cellSpurs.c b/libs/spurs/cellSpurs.c
-index b09220e2..14ed2633 100644
+index b09220e2..ea3a2f2a 100644
 --- a/libs/spurs/cellSpurs.c
 +++ b/libs/spurs/cellSpurs.c
 @@ -16,6 +16,7 @@
@@ -1090,7 +1090,7 @@ index b09220e2..14ed2633 100644
 +     * A PS3 has 6 SPUs to share out; the host has cores to spare, and a WWS job manager whose
 +     * maxContention was raised (SPURS_MAXCONT) can use one more lane. */
 +    { static int ov = -1;
-+      if (ov < 0) { const char* e = getenv("SPURS_NSPUS"); ov = e ? atoi(e) : 0; if (ov < 2 || ov > 6) ov = 0; }
++      if (ov < 0) { const char* e = getenv("SPURS_NSPUS"); ov = e ? atoi(e) : 0; if (ov < 2 || ov > 6) ov = 0; }   /* never more than 6 (what a PS3 has): tried 7 with MotorStorm Apocalypse on 2026-12-08, twice: the main menu never comes, the log fills with "port_send(port=26): queue 28 FULL" (cause not looked for) */
 +      if (ov && nspus >= 2 && (u32)ov != nspus) {
 +          printf("[cellSpurs] SPURS_NSPUS: instance nSpus %u -> %d%c", nspus, ov, 10);
 +          nspus = (u32)ov; } }
