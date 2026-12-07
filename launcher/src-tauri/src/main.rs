@@ -99,6 +99,8 @@ struct Settings {
     aniso: String,
     aa: String,
     ssaa: String,
+    /// AMD FSR frame generation (PORT_FRAMEGEN): "" = off, "on" (a frame made between two of the game's).
+    framegen: String,
     sharpen: String,
     /// The game's movies (logos, intro, Festival): false = PORT_PLAY_VIDEOS=0, a short clip instead.
     movies: bool,
@@ -152,6 +154,7 @@ impl Default for Settings {
             aniso: String::new(),
             aa: String::new(),
             ssaa: String::new(),
+            framegen: String::new(),
             sharpen: String::new(),
             movies: true,
             glyphs: String::new(),
@@ -244,6 +247,7 @@ impl Settings {
                 "PORT_SSAA" => self.ssaa = off(value, &["1"]),
                 "PORT_SHARPEN" => self.sharpen = off(value, &["auto"]),
                 "PORT_AA" => self.aa = off(value, &["off"]),
+                "PORT_FRAMEGEN" => self.framegen = off(value, &["off", "0"]),
                 "PORT_ANISO" => self.aniso = off(value, &["0"]),
                 "PORT_QUALITY" => self.quality = off(value, &["game"]),
                 "PORT_FPS_COUNTER" => self.fps_counter = off(value, &["off"]),
@@ -310,6 +314,7 @@ impl Settings {
         }
         if !["", "2", "4", "8", "16"].contains(&self.aniso.as_str())
             || !["", "fxaa"].contains(&self.aa.as_str())
+            || !["", "on"].contains(&self.framegen.as_str())
             || !["", "0.5", "0.67", "0.75", "1.5", "2"].contains(&self.ssaa.as_str())
             || !["", "off", "low", "medium", "high"].contains(&self.sharpen.as_str())
             || !["", "tl", "tr"].contains(&self.fps_counter.as_str())
@@ -374,6 +379,9 @@ impl Settings {
         }
         if !self.aa.is_empty() {
             set("PORT_AA", &self.aa);
+        }
+        if !self.framegen.is_empty() {
+            set("PORT_FRAMEGEN", &self.framegen);
         }
         if !self.ssaa.is_empty() {
             set("PORT_SSAA", &self.ssaa);

@@ -154,6 +154,14 @@
             <small data-i18n="aa_help">Smooths the staircase edges of the 3D scene; the menus and the race display are not touched. Light for the graphics card.</small>
           </label>
           <label class="field">
+            <span data-i18n="framegen">Frame generation</span>
+            <select id="framegen">
+              <option value="" data-i18n="framegen_off">Off</option>
+              <option value="on" data-i18n="framegen_on">AMD FSR (twice the pictures shown)</option>
+            </select>
+            <small data-i18n="framegen_help">AMD FidelityFX frame generation: one picture is made between two of the game’s, so 30 frames per second are shown as 60 (smoother motion; the game itself still runs at its own pace). Works on any recent graphics card. It adds a little delay to the controls (about one frame) and can leave small trails around fast objects.</small>
+          </label>
+          <label class="field">
             <span data-i18n="ssaa">Render scale</span>
             <select id="ssaa">
               <option value="0.5" data-i18n="ssaa_05">0.5 × + AMD FSR (a quarter of the pixels)</option>

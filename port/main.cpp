@@ -657,6 +657,14 @@ static DWORD WINAPI frame_clock(LPVOID)
     }
     if (const char* e = getenv("PORT_ANISO"); e && *e && !getenv("RSX_ANISO")) _putenv_s("RSX_ANISO", e);
     if (const char* e = getenv("PORT_AA"); e && *e && !getenv("RSX_AA")) _putenv_s("RSX_AA", e);
+    /* PORT_FRAMEGEN=on|1: AMD FSR frame generation (toolkit patch #127): one frame made between two of the
+     * title's, from depth and camera motion; the vehicles (stencil 0 in the scene) get no motion. Read at the
+     * start only (the swap chain is AMD's). Needs amd_fidelityfx_loader_dx12.dll and
+     * amd_fidelityfx_framegeneration_dx12.dll in recomp\ or beside the exe, else it stays off. */
+    if (const char* e = getenv("PORT_FRAMEGEN"); e && (!strcmp(e, "1") || !_stricmp(e, "on")) && !getenv("RSX_FRAMEGEN")) {
+        _putenv_s("RSX_FRAMEGEN", "1");
+        if (!getenv("RSX_FRAMEGEN_STENCIL")) _putenv_s("RSX_FRAMEGEN_STENCIL", "ff:0");
+    }
     /* PORT_FPS_COUNTER=tl|tr: the frames per second on the picture, top left / top right (the
      * launcher's Display page; toolkit patch #104, RSX_FPS_OVERLAY). Unset = none. */
     if (const char* e = getenv("PORT_FPS_COUNTER"); e && *e && !getenv("RSX_FPS_OVERLAY")) _putenv_s("RSX_FPS_OVERLAY", e);

@@ -63,6 +63,7 @@ Option g_opts[] = {
     { "PORT_SSAA",        { "0.5", "0.67", "0.75", "1", "1.5", "2" }, false },    /* under 1: render scale + FSR */
     { "PORT_SHARPEN",     { "auto", "off", "low", "medium", "high" }, true },     /* FSR RCAS */
     { "PORT_AA",          { "off", "fxaa" }, true },
+    { "PORT_FRAMEGEN",    { "off", "on" }, false },     /* AMD FSR frame generation (toolkit #127) */
     { "PORT_ANISO",       { "0", "4", "8", "16" }, false },
     { "PORT_QUALITY",     { "game", "max", "min" }, false },
     { "PORT_FPS_COUNTER", { "off", "tl", "tr" }, true },
@@ -127,6 +128,7 @@ std::string as_entry(const Option& o, const char* env)
         return s >= 8 ? "off" : s >= 0.75 ? "low" : s >= 0.35 ? "medium" : "high";
     }
     if (n == "PORT_AA") return (!_stricmp(v.c_str(), "fxaa") || v == "1") ? "fxaa" : "off";
+    if (n == "PORT_FRAMEGEN") return (v == "1" || !_stricmp(v.c_str(), "on")) ? "on" : "off";
     if (n == "PORT_ANISO") { const int a = atoi(v.c_str()); return a >= 12 ? "16" : a >= 6 ? "8" : a >= 2 ? "4" : "0"; }
     if (n == "PORT_QUALITY") return (v == "max" || v == "min") ? v : "game";
     if (n == "PORT_FPS_COUNTER") return (v == "tl" || v == "1") ? "tl" : v == "tr" ? "tr" : "off";

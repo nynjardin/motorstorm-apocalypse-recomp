@@ -29,6 +29,7 @@ extern "C" int rsx_d3d12_wide_scene(void);      /* toolkit patch #97: the scene 
 extern "C" int rsx_d3d12_wide_on(void);         /* the swap chain is wider than the guest's display */
 extern "C" void rsx_d3d12_set_photo_unwiden(float k); /* toolkit patch #120: undone in the photo mode surfaces */
 extern "C" void rsx_d3d12_set_wide_scene(int on);
+extern "C" void rsx_d3d12_set_camera_proj(float fov_y, float znear, float zfar); /* toolkit patch #127 */
 
 namespace {
 /* "A race is on", from the title itself. Its states (data/gamestate/gamestates.xml) each name a GameConfig
@@ -147,6 +148,18 @@ void trace(uint32_t lr, bool wide)
  * PORT_ASPECT_GETTER=1 also answers PORT_ASPECT from the aspect getter (the first experiment). */
 int port_hook_006626C0(ppu_context* c)
 {
+    /* The scene camera's projection for the frame generation (toolkit patch #127): the 16:9 cameras only
+     * (the photo and scene cameras; shadow and other cameras have other shapes). */
+    { static const bool s_ct = [] { const char* e = std::getenv("PORT_CAM_TRACE"); return e && *e && *e != '0'; }();
+      static std::atomic<unsigned> n{0};
+      if (s_ct) { const unsigned k = n.fetch_add(1, std::memory_order_relaxed);
+          if (k < 40) std::fprintf(stderr, "[cam] perspective %u: fov %.5f ratio %.5f near %.4f far %.1f lr 0x%08X obj 0x%08X\n",
+                                   k, c->fpr[1], c->fpr[2], c->fpr[3], c->fpr[4], (uint32_t)c->lr, (uint32_t)c->gpr[3]); } }
+    /* Only the scene camera (called from func_006628E0 every frame, lr 0x00662924 in the 1.06); its planes
+     * are negative (right-handed view space: near -0.1, far -21000 on the bridge). */
+    if ((uint32_t)c->lr == 0x00662924u && c->fpr[1] > 0.01 && c->fpr[1] < 3.0 &&
+        std::fabs(c->fpr[4]) > std::fabs(c->fpr[3]) && c->fpr[3] != 0.0)
+        rsx_d3d12_set_camera_proj((float)c->fpr[1], (float)std::fabs(c->fpr[3]), (float)std::fabs(c->fpr[4]));
     const double a = asked_aspect();
     if (a <= 0.0) return 0;
     static const bool s_trace = [] { const char* e = std::getenv("PORT_ASPECT_TRACE"); return e && *e && *e != '0'; }();

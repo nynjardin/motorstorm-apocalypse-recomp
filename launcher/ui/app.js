@@ -78,6 +78,10 @@ const TEXT = {
     aa: "Anti-aliasing",
     aa_none: "None",
     aa_fxaa: "FXAA (smooths the edges)",
+    framegen: "Frame generation",
+    framegen_off: "Off",
+    framegen_on: "AMD FSR (twice the pictures shown)",
+    framegen_help: "AMD FidelityFX frame generation: one picture is made between two of the game’s, so 30 frames per second are shown as 60 (smoother motion; the game itself still runs at its own pace). Works on any recent graphics card. It adds a little delay to the controls (about one frame) and can leave small trails around fast objects.",
     aa_help: "Smooths the staircase edges of the 3D scene; the menus and the race display are not touched. Light for the graphics card.",
     ssaa: "Render scale",
     ssaa_05: "0.5 × + AMD FSR (a quarter of the pixels)",
@@ -191,6 +195,10 @@ const TEXT = {
     aa: "Anti-crénelage",
     aa_none: "Aucun",
     aa_fxaa: "FXAA (adoucit les contours)",
+    framegen: "Génération d’images",
+    framegen_off: "Non",
+    framegen_on: "AMD FSR (deux fois plus d’images affichées)",
+    framegen_help: "Génération d’images AMD FidelityFX : une image est fabriquée entre deux images du jeu, donc 30 images par seconde sont affichées comme 60 (mouvement plus fluide ; le jeu lui-même garde son rythme). Fonctionne sur toute carte graphique récente. Ajoute un petit délai aux commandes (environ une image) et peut laisser de légères traînées autour des objets rapides.",
     aa_help: "Adoucit les contours en escalier de la scène 3D ; les menus et l'affichage de course ne sont pas touchés. Léger pour la carte graphique.",
     ssaa: "Échelle de rendu",
     ssaa_05: "0,5 × + AMD FSR (un quart des pixels)",
@@ -582,6 +590,7 @@ function showSettings() {
   $("quality").value = settings.quality || "";
   $("aniso").value = settings.aniso || "";
   $("aa").value = settings.aa || "";
+  $("framegen").value = settings.framegen || "";
   $("ssaa").value = settings.ssaa || "";
   $("sharpen").value = settings.sharpen || "";
   $("movies").checked = settings.movies !== false;
@@ -625,6 +634,7 @@ function readPage() {
   settings.quality = $("quality").value;
   settings.aniso = $("aniso").value;
   settings.aa = $("aa").value;
+  settings.framegen = $("framegen").value;
   settings.ssaa = $("ssaa").value;
   settings.sharpen = $("sharpen").value;
   settings.movies = $("movies").checked;
@@ -672,7 +682,7 @@ async function play(instance) {
 }
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "aniso", "aa", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "aniso", "aa", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad"])
   $(id).addEventListener("change", saveNow);
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).

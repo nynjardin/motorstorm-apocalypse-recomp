@@ -88,6 +88,13 @@ $ffbin = 'E:\ms_perf\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin'
 foreach ($dll in 'avcodec-62.dll', 'avutil-60.dll', 'swresample-6.dll') {
     Put (Join-Path $ffbin $dll) (Join-Path $GameDir $dll)
 }
+# AMD FSR frame generation (launcher: "Frame generation", PORT_FRAMEGEN=on; toolkit patch #127): the SDK's
+# signed binaries (binary-redistribution licence, reproduced in THIRD_PARTY_NOTICES.md; never in Git),
+# loaded at run time beside the exe. Without them the option stays off.
+$ffxbin = 'E:\ms_perf\ext\fsr-sdk-2.4.0\Kits\FidelityFX\signedbin'
+foreach ($dll in 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll') {
+    Put (Join-Path $ffxbin $dll) (Join-Path $GameDir $dll)
+}
 Put $elf106 (Join-Path $data 'EBOOT.elf')
 Put $patches106 (Join-Path $data 'psarc_patches.bin')
 # The same list with a distance-quality profile (launcher: "Distance quality", PORT_QUALITY=max | min;
