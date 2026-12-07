@@ -26,4 +26,6 @@
 0x002A1B98   # GameStates::FollowTransition setter (object, text): the "port:" texts of the PC GRAPHICS screen (port/game_options.cpp)
 0x00C52C78   # string getter shared by several bindings, GameStates::FollowTransition among them: the port's answers (port/game_options.cpp)
 0x002B5EB8   # the title's simulation clock setup (owner): PORT_SIM_RT finds the clock through it (port/main.cpp, disc func_002D6F30)
+0x0066FAF8   # links one bucket job of a render pass into the current command list (port/diag_hooks.cpp, PORT_RJ_LINK)
+0x0044F374   # main view: the pass of the second long renderablejob (port/diag_hooks.cpp, PORT_RJ_LINK)
 # not mapped yet: save writer (PORT_SAVE_TRACE)

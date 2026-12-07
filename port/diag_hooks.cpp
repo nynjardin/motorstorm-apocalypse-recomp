@@ -252,4 +252,60 @@ int port_hook_00E9B9DC(ppu_context* c)
     vm_write32((uint32_t)c->gpr[3] + 0xC, 0);
     return 1;
 }
+
+/* PORT_RJ_LINK=<n>: who the render passes of a view call (study of 2026-12-08: can the second long renderablejob of the
+ * main view start with the first?). func_0066FAF8(render context, bucket job) links one bucket of a pass: it asks the
+ * job for a handle (vtable slot 2), appends a command {6, handle} to the context's current command list (list at
+ * context + 0x2EC, its vtable slot 2) and calls the job's vtable slot 3 with the list. The first n calls print the
+ * objects and the guest functions behind those slots; func_0044F374 (the pass of the second long job) prints its own. */
+namespace {
+int rj_link_budget()
+{
+    static int s = -1;
+    if (s < 0) { const char* e = std::getenv("PORT_RJ_LINK"); s = e ? std::atoi(e) : 0; }
+    return s;
+}
+std::atomic<int> g_rj_armed{0};
+uint32_t vslot(uint32_t obj, uint32_t off)      // guest function behind a vtable slot (the slot holds a descriptor)
+{
+    if (obj < 0x10000) return 0;
+    const uint32_t vt = vm_read32(obj);
+    if (vt < 0x10000) return 0;
+    const uint32_t d = vm_read32(vt + off);
+    return d < 0x10000 ? 0 : vm_read32(d);
+}
+}   // namespace
+
+int port_hook_0066FAF8(ppu_context* c)
+{
+    const int budget = rj_link_budget();
+    if (budget == 0) return 0;
+    static std::atomic<int> n{0};
+    if (!g_rj_armed.load(std::memory_order_relaxed)) return 0;  // armed by func_0044F374, well after the start
+    if (n.fetch_add(1) >= budget) return 0;
+    const uint32_t rc = (uint32_t)c->gpr[3], job = (uint32_t)c->gpr[4], list = vm_read32(rc + 0x2EC);
+    std::fprintf(stderr, "[rj-link] tid=%d lr=%08X rc=%08X view=%u job=%08X vt=%08X s2=%08X s3=%08X mode=%u/%u list=%08X vt=%08X s2=%08X flags=%02X n=%08X\n",
+                 (int)c->thread_id, (uint32_t)c->lr, rc, vm_read32(rc + 0x470), job, vm_read32(job), vslot(job, 8), vslot(job, 0xC),
+                 vm_read32(job + 0x58), vm_read32(job + 0x5C), list, list ? vm_read32(list) : 0, vslot(list, 8),
+                 list ? vm_read8(list + 0xD) : 0, list ? vm_read32(list + 0x10) : 0);
+    return 0;
+}
+
+int port_hook_0044F374(ppu_context* c)
+{
+    const int budget = rj_link_budget();
+    if (budget == 0) return 0;
+    static std::atomic<int> n{0};
+    const int k = n.fetch_add(1);
+    if (k != 600 && k != 601) return 0;                        // two frames, well after the start of the race
+    g_rj_armed.store(1, std::memory_order_relaxed);
+    const uint32_t self = (uint32_t)c->gpr[3], rend = vm_read32(self + 4), r5 = (uint32_t)c->gpr[5], rc = (uint32_t)c->gpr[6];
+    std::fprintf(stderr, "[rj-link] pass of the 2nd long job: tid=%d lr=%08X this=%08X vt=%08X renderer=%08X vt=%08X begin(C4)=%08X end(C8)=%08X DC=%08X E0=%08X D4=%08X D8=%08X "
+                         "r4=%08X r5=%08X vt=%08X s6=%08X rc=%08X list=%08X [1CC]=%08X [13C]=%08X [140]=%08X [1D4]=%u\n",
+                 (int)c->thread_id, (uint32_t)c->lr, self, vm_read32(self), rend, vm_read32(rend), vslot(rend, 0xC4), vslot(rend, 0xC8),
+                 vslot(rend, 0xDC), vslot(rend, 0xE0), vslot(rend, 0xD4), vslot(rend, 0xD8), (uint32_t)c->gpr[4], r5, vm_read32(r5),
+                 vslot(r5, 0x18), rc, vm_read32(rc + 0x2EC), vm_read32(self + 0x1CC), vm_read32(self + 0x13C), vm_read32(self + 0x140),
+                 vm_read32(self + 0x1D4));
+    return 0;
+}
 #endif
