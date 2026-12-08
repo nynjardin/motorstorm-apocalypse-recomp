@@ -303,6 +303,7 @@ struct Portable {
             env_default("SPURS_NSPUS", "6");
             env_default("SPURS_MAXCONT", "EvoDefault:6,EvoHigh:6");
             env_default("TEX_CSUM_THREADS", "3");
+            env_default("GEO_PRE_THREADS", "3");      /* toolkit #142: the cached geometry's hashes checked by helper threads */
         }
         static const char* const kDefaults[][2] = {
             { "SPU_INTERP_UNLIFTED", "1" }, { "PORT_JOBMODS", "1" },

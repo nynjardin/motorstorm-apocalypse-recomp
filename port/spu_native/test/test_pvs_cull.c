@@ -160,6 +160,105 @@ int main(int argc, char** argv)
     printf("trials done %u refused %u BAD %u   (refused: range %u diag %u pat %u wrap %u overlap %u big %u nan %u)\n", done, refused, bad,
            why[NKR_RANGE], why[NKR_DIAG], why[NKR_PAT], why[NKR_WRAP], why[NKR_OVERLAP], why[NKR_BIG], why[NKR_NAN]);
 
+    /* chains (PORT_PVS_MEMO): a first call with r8 = 0 from a known site, then calls with r8 = -1 on the same list with other planes;
+     * the kernel reuses the spheres read by the first call. Every call is compared with the lifted function. Now and then the chain
+     * is broken the ways the game could break it (another list, an unknown site, spheres rewritten then a new first call), and
+     * sometimes the spheres are rewritten under a call that must NOT reuse them (unknown site, or r8 = 0). */
+    {
+        static const uint32_t starts[] = { 0x90E0, 0x9128, 0x92D8, 0x9444, 0x9590 };
+        unsigned cbad = 0, calls = 0, refused2 = 0;
+        const unsigned hits0 = nk_pvs_memo_tl;
+        for (int t = 0; t < trials / 4 && cbad < 8; t++) {
+            const int wild = (t % 4) == 1;
+            for (uint32_t s = 0; s < NS; s++) for (int k = 0; k < 4; k++) {
+                const uint32_t v = word(wild, k == 3); st32(a->ls, TAB + s * 16 + k * 4, v); st32(b->ls, TAB + s * 16 + k * 4, v);
+            }
+            for (int j = 0; j < 20; j++) for (int k = 0; k < 4; k++) {
+                const uint32_t v = word(wild && (t % 3 == 0), 0); st32(a->ls, PL + j * 16 + k * 4, v); st32(b->ls, PL + j * 16 + k * 4, v);
+            }
+            const int n = 1 + (int)(rnd() % 400), nq = (n + 3) >> 2;
+            for (int g = 0; g < nq + 3; g++) for (int k = 0; k < 4; k++) {
+                const uint32_t ix = rnd() % NS; st32(a->ls, IDX + g * 16 + k * 4, ix); st32(b->ls, IDX + g * 16 + k * 4, ix);
+            }
+            for (int g = 0; g < nq; g++) for (int k = 0; k < 4; k++) {
+                const uint32_t o = rnd() % 5; st32(a->ls, OUT + g * 16 + k * 4, o); st32(b->ls, OUT + g * 16 + k * 4, o);
+            }
+            const uint32_t s0 = starts[rnd() % 5];
+            const int len = 1 + (int)(rnd() % 12);
+            for (int j = 0; j < len && cbad < 8; j++) {
+                uint32_t site = j == 0 ? s0 : (s0 == 0x90E0 || s0 == 0x9128) ? 0x916Cu : s0;
+                uint32_t mask = j == 0 ? 0u : 0xFFFFFFFFu, idx = IDX, cnt = (uint32_t)n;
+                const int ev = (int)(rnd() % 24);
+                if (ev == 0) site = 0x1234;                                       /* an unknown site: it reads its spheres */
+                if (ev == 1) cnt = (uint32_t)(1 + rnd() % 400);                  /* another count */
+                if (ev == 2) idx = IDX + 16;                                      /* another list */
+                if (ev == 3 || ev == 4) {                                         /* spheres rewritten: the next call is a first call or an unknown site */
+                    for (uint32_t s = 0; s < NS; s += 1 + rnd() % 7) for (int k = 0; k < 4; k++) {
+                        const uint32_t v = word(0, k == 3); st32(a->ls, TAB + s * 16 + k * 4, v); st32(b->ls, TAB + s * 16 + k * 4, v);
+                    }
+                    if (ev == 3) mask = 0u; else site = 0x4321;
+                }
+                for (spu_context* c = a; c; c = (c == a ? b : 0)) {
+                    memset(c->gpr, 0, sizeof c->gpr);
+                    c->gpr[3]._u32[0] = PL + 16u * (uint32_t)j; c->gpr[4]._u32[0] = cnt; c->gpr[5]._u32[0] = TAB; c->gpr[6]._u32[0] = idx; c->gpr[7]._u32[0] = OUT;
+                    for (int i = 0; i < 4; i++) c->gpr[8]._u32[i] = mask;
+                    c->gpr[0]._u32[0] = site; c->gpr[1]._u32[0] = 0x3F000;
+                }
+                g_spu_trampoline_fn = 0;
+                lifted_pvs_cull(a);
+                nk_pvs_regs rg;
+                const int rc = nk_pvs_core(b, b->ls, &rg);
+                calls++;
+                if (rc != NKR_OK) { refused2++; lifted_pvs_cull(b); }               /* what the wrapper does on a refusal */
+                else nk_pvs_apply(b, &rg);
+                if (memcmp(a->ls, b->ls, 0x40000) != 0) {
+                    for (int i = 0; i < 0x40000; i++) if (a->ls[i] != b->ls[i]) {
+                        printf("CHAIN LS DIFF trial %d call %d (site %04X mask %08X ev %d) at %05X lifted %02X native %02X\n", t, j, site, mask, ev, i, a->ls[i], b->ls[i]); break; }
+                    cbad++;
+                }
+                static const int obs[] = { 3, 7, 27, 29, 78 };
+                for (int q = 0; q < 5; q++) if (memcmp(&a->gpr[obs[q]], &b->gpr[obs[q]], 16) != 0) { printf("CHAIN REG DIFF trial %d call %d r%d\n", t, j, obs[q]); cbad++; }
+            }
+        }
+        printf("chains: %u calls, %u reused the first call's spheres, %u refused, BAD %u\n", calls, nk_pvs_memo_tl - hits0, refused2, cbad);
+        bad += cbad;
+    }
+
+    /* speed: a chain of 6 planes (the frustum stage) on n = 256 (64 groups), with and without the reuse */
+    for (int memo = 1; memo >= 0; memo--) {
+        const int n = 256, reps = 4000;
+        nk_pvs_memo_v = memo; if (nk_pvs_memo) nk_pvs_memo->armed = 0; if (!memo) nk_pvs_memo = 0;
+        for (uint32_t s = 0; s < NS; s++) for (int k = 0; k < 4; k++) {
+            const uint32_t v = fbits(rf(-300.0f, 300.0f)); st32(a->ls, TAB + s * 16 + k * 4, v); st32(b->ls, TAB + s * 16 + k * 4, v);
+        }
+        for (int j = 0; j < 6; j++) for (int k = 0; k < 4; k++) { const uint32_t v = fbits(rf(-5.0f, 5.0f)); st32(a->ls, PL + j * 16 + k * 4, v); st32(b->ls, PL + j * 16 + k * 4, v); }
+        for (int g = 0; g < 70; g++) for (int k = 0; k < 4; k++) { const uint32_t ix = rnd() % NS; st32(a->ls, IDX + g * 16 + k * 4, ix); st32(b->ls, IDX + g * 16 + k * 4, ix); }
+        for (spu_context* c = a; c; c = (c == a ? b : 0)) {
+            memset(c->gpr, 0, sizeof c->gpr);
+            c->gpr[5]._u32[0] = TAB; c->gpr[6]._u32[0] = IDX; c->gpr[1]._u32[0] = 0x3F000;
+        }
+        clock_t t0 = clock();
+        for (int i = 0; i < reps; i++) for (int j = 0; j < 6; j++) {
+            a->gpr[3]._u32[0] = PL + 16u * (uint32_t)j; a->gpr[7]._u32[0] = OUT; a->gpr[4]._u32[0] = n;
+            for (int q = 0; q < 4; q++) a->gpr[8]._u32[q] = j ? 0xFFFFFFFFu : 0u;
+            lifted_pvs_cull(a);
+        }
+        clock_t t1 = clock();
+        int rc_last = 0;
+        for (int i = 0; i < reps; i++) for (int j = 0; j < 6; j++) {
+            nk_pvs_regs rg;
+            b->gpr[3]._u32[0] = PL + 16u * (uint32_t)j; b->gpr[7]._u32[0] = OUT; b->gpr[4]._u32[0] = n; b->gpr[0]._u32[0] = j ? 0x916Cu : 0x90E0u;
+            for (int q = 0; q < 4; q++) b->gpr[8]._u32[q] = j ? 0xFFFFFFFFu : 0u;
+            rc_last |= nk_pvs_core(b, b->ls, &rg);
+        }
+        clock_t t2 = clock();
+        if (rc_last != NKR_OK) printf("chain speed run refused: %d\n", rc_last);
+        const double q = (double)reps * 6.0 * 64.0;
+        printf("chain of 6 planes, reuse %s: lifted %.1f ns/group, native %.1f ns/group (same counts: %s)\n", memo ? "on" : "off",
+               1e9 * (double)(t1 - t0) / CLOCKS_PER_SEC / q, 1e9 * (double)(t2 - t1) / CLOCKS_PER_SEC / q, memcmp(a->ls + OUT, b->ls + OUT, 64 * 16) ? "NO" : "yes");
+    }
+    nk_pvs_memo_v = 1;
+
     /* speed: one call of n = 256 (64 groups) over the same data, many times */
     {
         const int n = 256, reps = 20000;

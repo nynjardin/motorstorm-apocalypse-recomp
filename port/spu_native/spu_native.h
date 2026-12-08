@@ -178,7 +178,13 @@ static __attribute__((noinline)) void nk_flush(nk_stats* s, nk_tl* t, const char
 static nk_stats nk_pvs_st;
 static _Thread_local nk_tl nk_pvs_tl;
 static int nk_pvs_atexit;
-static void nk_pvs_exit(void) { nk_print_stats("pvs_cull", &nk_pvs_st); }
+static unsigned nk_pvs_memo_hits;                              /* calls that reused the spheres read by the first call of their chain */
+static void nk_pvs_exit(void)
+{
+    nk_print_stats("pvs_cull", &nk_pvs_st);
+    fprintf(stderr, "[spu-native]   pvs_cull: %u calls reused the spheres of their chain's first call (PORT_PVS_MEMO)\n", nk_pvs_memo_hits);
+    fflush(stderr);
+}
 
 static inline int nk_pvs_pat_ok(const uint8_t* ls)
 {
@@ -188,19 +194,62 @@ static inline int nk_pvs_pat_ok(const uint8_t* ls)
     return _mm256_testz_si256(x, x);
 }
 
+/* The spheres of a list, read once for all the planes they are tested against (2026-12-09). The six call sites of 0x7BD8 (stages
+ * 0x9070, 0x91C0, 0x9390 and 0x94D0 of the module) each run a CHAIN of calls on one list: the first with r8 = 0 (the counts start
+ * from zero), the next ones with r8 = -1 (the counts add up), one plane a call; between two calls of a chain the stage only reads
+ * the LS and computes registers (no store, no interrupt toggle, no other call). So the 4 indexed loads and the transposition of a
+ * group, half of the kernel's work, give the same vectors at every call of a chain: kept here by the first one.
+ * A call uses them only when everything says it continues the chain that filled them: r8 = -1, a known call site that follows the
+ * site that filled them, same context, LS, list, sphere array, output and count, interrupts off at both calls (none can be taken
+ * in between: the code in between does not enable them), and the spheres clear of the output array. Any other call drops them.
+ * PORT_PVS_MEMO=0 = every call reads its spheres, as before. */
+typedef struct {
+    const spu_context* ctx; const uint8_t* ls;
+    uint32_t r4, r5, r6, r7, site; int32_t nq; int armed;
+    __m128 v[NK_PVS_MAXQ][4];                                 /* xs, ys, zs, ws of each group */
+} nk_pvs_memo_t;
+static _Thread_local nk_pvs_memo_t* nk_pvs_memo;
+static int nk_pvs_memo_v = -1;
+static _Thread_local unsigned nk_pvs_memo_tl;
+static inline int nk_pvs_memo_on(void)
+{
+    if (__builtin_expect(nk_pvs_memo_v < 0, 0)) { const char* e = getenv("PORT_PVS_MEMO"); nk_pvs_memo_v = !(e && *e == '0'); }
+    return nk_pvs_memo_v;
+}
+static inline int nk_pvs_site_known(uint32_t s)
+{
+    return s == 0x90E0u || s == 0x9128u || s == 0x916Cu || s == 0x92D8u || s == 0x9444u || s == 0x9590u;
+}
+
 /* Runs the kernel on the LS; fills `rg` with the registers to set. Returns NKR_OK or the reason it refused (nothing written). */
 static __attribute__((noinline)) int nk_pvs_core(const spu_context* ctx, uint8_t* ls, nk_pvs_regs* rg)
 {
     const int32_t nq = (int32_t)(ctx->gpr[4]._u32[0] + 3u) >> 2;
+    nk_pvs_memo_t* mm = nk_pvs_memo;
+    int use = 0, fill = 0;
+    if (mm) {                                                  /* decide before anything can refuse: a call that does not continue the chain ends it */
+        const uint32_t r8 = ctx->gpr[8]._u32[0], site = ctx->gpr[0]._u32[0];
+        if (r8 == 0xFFFFFFFFu && mm->armed && !ctx->int_enable && mm->ctx == ctx && mm->ls == ls && mm->nq == nq &&
+            mm->r4 == ctx->gpr[4]._u32[0] && mm->r5 == ctx->gpr[5]._u32[0] && mm->r6 == ctx->gpr[6]._u32[0] && mm->r7 == ctx->gpr[7]._u32[0] &&
+            nk_pvs_site_known(site) && (site == mm->site || (site == 0x916Cu && (mm->site == 0x90E0u || mm->site == 0x9128u)))) {
+            use = 1; mm->site = site;
+        } else {
+            mm->armed = 0;
+            fill = r8 == 0 && !ctx->int_enable && nk_pvs_site_known(site);
+        }
+    } else if (nk_pvs_memo_on() && ctx->gpr[8]._u32[0] == 0 && !ctx->int_enable && nk_pvs_site_known(ctx->gpr[0]._u32[0])) {
+        mm = nk_pvs_memo = (nk_pvs_memo_t*)_mm_malloc(sizeof *mm, 64);
+        if (mm) { mm->armed = 0; fill = 1; }
+    }
     if (nq < 1 || nq > 16384) return NKR_RANGE;
     if (nq > NK_PVS_MAXQ) return NKR_BIG;
-    if (g_spu_ls_rdiag != 0 || g_spu_ls_wdiag != 0) return NKR_DIAG;   /* LS watches armed (or not yet settled): the lifted code runs them */
-    if (!nk_pvs_pat_ok(ls)) return NKR_PAT;
+    if (g_spu_ls_rdiag != 0 || g_spu_ls_wdiag != 0) { if (mm) mm->armed = 0; return NKR_DIAG; }   /* LS watches armed (or not yet settled): the lifted code runs them */
+    if (!nk_pvs_pat_ok(ls)) { if (mm) mm->armed = 0; return NKR_PAT; }
     const uint32_t pa = ctx->gpr[3]._u32[0], r5 = ctx->gpr[5]._u32[0], r6 = ctx->gpr[6]._u32[0], r7 = ctx->gpr[7]._u32[0];
     const uint32_t M = SPU_LS_MASK & ~0xFu, SZ = SPU_LS_MASK + 1u;
     const uint32_t o0 = r7 & M, olen = (uint32_t)nq * 16u, i0 = r6 & M, ilen = ((uint32_t)nq + 2u) * 16u, p0 = pa & M;
-    if (o0 + olen > SZ || i0 + ilen > SZ) return NKR_WRAP;
-    if ((o0 < i0 + ilen && i0 < o0 + olen) || (o0 < p0 + 16u && p0 < o0 + olen)) return NKR_OVERLAP;
+    if (o0 + olen > SZ || i0 + ilen > SZ) { if (mm) mm->armed = 0; return NKR_WRAP; }
+    if ((o0 < i0 + ilen && i0 < o0 + olen) || (o0 < p0 + 16u && p0 < o0 + olen)) { if (mm) mm->armed = 0; return NKR_OVERLAP; }
 
     const u128 pl = nk_u(nk_ldi(ls, pa));
     const u128 PX = nk_u(_mm_shuffle_epi32(nk_x(pl), 0x00)), PY = nk_u(_mm_shuffle_epi32(nk_x(pl), 0x55)),
@@ -211,14 +260,27 @@ static __attribute__((noinline)) int nk_pvs_core(const spu_context* ctx, uint8_t
     memcpy(save, ls + o0, olen);
     __m128 nan_acc = _mm_setzero_ps();                             /* lanes where a distance came out NaN */
     const uint8_t* ip = ls + i0;
+    uint32_t amin = 0xFFFFFFFFu, amax = 0;                         /* fill: the sphere quadwords read (addresses in the LS, before any wrap) */
+    int wrapped = 0;
     for (int32_t k = 0; k < nq; k++, ip += 16) {
-        uint32_t w0, w1, w2, w3;                                   /* the 4 indices (big-endian words of the list) */
-        memcpy(&w0, ip, 4); memcpy(&w1, ip + 4, 4); memcpy(&w2, ip + 8, 4); memcpy(&w3, ip + 12, 4);
-        __m128 v0 = _mm_castsi128_ps(nk_ldi(ls, r5 + (__builtin_bswap32(w0) << 4)));
-        __m128 v1 = _mm_castsi128_ps(nk_ldi(ls, r5 + (__builtin_bswap32(w1) << 4)));
-        __m128 v2 = _mm_castsi128_ps(nk_ldi(ls, r5 + (__builtin_bswap32(w2) << 4)));
-        __m128 v3 = _mm_castsi128_ps(nk_ldi(ls, r5 + (__builtin_bswap32(w3) << 4)));
-        _MM_TRANSPOSE4_PS(v0, v1, v2, v3);                          /* v0..v3 = xs, ys, zs, ws */
+        __m128 v0, v1, v2, v3;
+        if (use) { v0 = mm->v[k][0]; v1 = mm->v[k][1]; v2 = mm->v[k][2]; v3 = mm->v[k][3]; }
+        else {
+            uint32_t w0, w1, w2, w3;                               /* the 4 indices (big-endian words of the list) */
+            memcpy(&w0, ip, 4); memcpy(&w1, ip + 4, 4); memcpy(&w2, ip + 8, 4); memcpy(&w3, ip + 12, 4);
+            const uint32_t a0 = r5 + (__builtin_bswap32(w0) << 4), a1 = r5 + (__builtin_bswap32(w1) << 4),
+                           a2 = r5 + (__builtin_bswap32(w2) << 4), a3 = r5 + (__builtin_bswap32(w3) << 4);
+            v0 = _mm_castsi128_ps(nk_ldi(ls, a0)); v1 = _mm_castsi128_ps(nk_ldi(ls, a1));
+            v2 = _mm_castsi128_ps(nk_ldi(ls, a2)); v3 = _mm_castsi128_ps(nk_ldi(ls, a3));
+            _MM_TRANSPOSE4_PS(v0, v1, v2, v3);                      /* v0..v3 = xs, ys, zs, ws */
+            if (fill) {
+                mm->v[k][0] = v0; mm->v[k][1] = v1; mm->v[k][2] = v2; mm->v[k][3] = v3;
+                const uint32_t lo = a0 < a1 ? a0 : a1, lo2 = a2 < a3 ? a2 : a3, hi = a0 > a1 ? a0 : a1, hi2 = a2 > a3 ? a2 : a3;
+                if ((lo < lo2 ? lo : lo2) < amin) amin = lo < lo2 ? lo : lo2;
+                if ((hi > hi2 ? hi : hi2) > amax) amax = hi > hi2 ? hi : hi2;
+                wrapped |= (int)((a0 | a1 | a2 | a3) >> 18);        /* an address past the LS (it wraps): no chain */
+            }
+        }
         u128 t = spu_fm(nk_u(_mm_castps_si128(v0)), PX);
         t = spu_fma(nk_u(_mm_castps_si128(v1)), PY, t);
         t = spu_fma(nk_u(_mm_castps_si128(v2)), PZ, t);
@@ -241,7 +303,16 @@ static __attribute__((noinline)) int nk_pvs_core(const spu_context* ctx, uint8_t
      * game has only 0x7FFFFFFF; PORT_SPU_NATIVE=2 would show a mismatch on real data). */
     if (__builtin_expect(_mm_movemask_ps(nan_acc) != 0, 0)) {
         memcpy(ls + o0, save, olen);
-        return NKR_NAN;
+        return NKR_NAN;                                            /* a chain in progress stays: its inputs have not changed */
+    }
+    if (use) nk_pvs_memo_tl++;
+    else if (fill) {
+        const uint32_t s0 = amin & ~0xFu, s1 = (amax & ~0xFu) + 16u;                 /* the spheres must stay clear of what the calls write */
+        if (!wrapped && r5 < SZ && s1 <= SZ && !(o0 < s1 && s0 < o0 + olen)) {
+            mm->ctx = ctx; mm->ls = ls; mm->nq = nq; mm->site = ctx->gpr[0]._u32[0];
+            mm->r4 = ctx->gpr[4]._u32[0]; mm->r5 = r5; mm->r6 = r6; mm->r7 = r7;
+            mm->armed = 1;
+        }
     }
     rg->nq = nq;
     for (int i = 0; i < 4; i++) {
@@ -282,7 +353,10 @@ static int nk_pvs_cull_begin(spu_context* ctx)
         tl->calls++;
         if (rc == NKR_OK) { nk_pvs_apply(ctx, &rg); tl->native++; tl->quads += (unsigned)rg.nq; }
         else NK_ADD(nk_pvs_st.reason[rc], 1);                        /* rare */
-        if (__builtin_expect(tl->calls >= 4096, 0)) nk_flush(&nk_pvs_st, tl, "pvs_cull");
+        if (__builtin_expect(tl->calls >= 4096, 0)) {
+            NK_ADD(nk_pvs_memo_hits, nk_pvs_memo_tl); nk_pvs_memo_tl = 0;
+            nk_flush(&nk_pvs_st, tl, "pvs_cull");
+        }
         return rc == NKR_OK;
     }
     const unsigned n = NK_ADD(nk_pvs_st.calls, 1) + 1;
@@ -355,4 +429,545 @@ static void nk_pvs_cull_end(spu_context* ctx)
                 bad = 1;
             }
     if (bad) NK_ADD(nk_pvs_st.cmp_bad, 1); else NK_ADD(nk_pvs_st.cmp_ok, 1);
+}
+
+/* ===================================================================================================================
+ * pvs_occ: pvsjob (image 221) function 0xA4C0, the OCCLUSION stage of the culling pipeline (a third of the module's time on a heavy
+ * frame: every object left by the earlier stages x every occluder volume of the view). Hand-written, 2026-12-08; it replaces the
+ * generated "fuse" kernel pvs_pass.
+ *
+ *   r3 = P (LS):  [P] n objects   [P+0x10] A   [P+0x14] B   [P+0x30] input list (u32 object indices)   [P+0x40] output list
+ *                 [P+0x80] -> counter of culled objects   [P+0xA0] m volumes
+ *   objects: 128 bytes each at OBJ = [A+0x30] + 128 * index = the 8 corners of a box (x, y, z, w);
+ *   volumes: 0x120 bytes each at B + 0x4800 * (byte at B+0x4A0C) + 0x120 * (pass & 63): planes (x, y, z, w) from +0, their count at +0x110.
+ *   For each volume (while objects are left): for each object of the current list: out[kept so far] = index, then
+ *       more than 4 planes: if corner 0 is OUTSIDE one of the first 5 planes (dot < 0) the object is kept, else
+ *       all the planes: the object is kept if one of its 8 corners is outside one plane; else (the box is wholly inside the
+ *       volume: hidden) it is dropped and the counter goes up.
+ *     The list left by a volume is the input of the next one (in place in the output list). Returns the count left (r3).
+ *   dot = fa(fma(c.y, p.y, fm(c.x, p.x)), fma(c.w, p.w, fm(c.z, p.z))) (the lifted code's word 0), and the lifted "0 > min of the dots"
+ *   is "one dot < 0" as long as no dot is a NaN.
+ *   How it is the same: the dots are the lifted operations on the same values, one lane per object (first 5 planes) or per corner
+ *   (all the planes) instead of one lane per association order; the lifted compares look at 4 lanes and take another path when one
+ *   of them is unordered (SPU_FLOAT_XCMP), so the kernel REFUSES (nothing written, the lifted function runs) unless every plane and
+ *   corner component it used is below 1e18 in magnitude (then no product overflows, no lane is Inf or NaN). The output list is left
+ *   as the lifted code leaves it, stale entries past the count included (it stores an index BEFORE testing the object).
+ *   Refused too: anything not aligned as the game's data is, lists or objects that wrap or overlap what is written, n > 4096,
+ *   more than 32 planes. Registers: r3 (4 words = the count); the caller reaches the stage through a pointer (C code: r2-r79 dead).
+ * =================================================================================================================== */
+#define NK_OCC_MAXN 4096u
+#define NK_OCC_MAXPL 32u
+typedef struct {
+    float ox[NK_OCC_MAXN + 16], oy[NK_OCC_MAXN + 16], oz[NK_OCC_MAXN + 16], ow[NK_OCC_MAXN + 16];   /* corner 0 of the objects of the current list */
+    uint32_t in0[NK_OCC_MAXN + 16];      /* the input list (host order) */
+    uint32_t img[NK_OCC_MAXN + 16];      /* the output list's n words as the lifted code would leave them */
+    uint32_t prev[NK_OCC_MAXN + 16];     /* img before the current volume */
+} nk_occ_buf;
+static _Thread_local nk_occ_buf* nk_occ_b;
+static uint32_t nk_occ_lut[256][8];      /* keep mask of 8 lanes -> permutation that packs the kept lanes first */
+static int nk_occ_lut_ok;
+typedef struct { unsigned calls, native; unsigned long long objs, pairs, detail, small_vol, passes; } nk_occ_tl;
+static nk_stats nk_occ_st;
+static struct { unsigned long long objs, pairs, detail, small_vol, passes; } nk_occ_tot;
+static _Thread_local nk_occ_tl nk_occ_t;
+static int nk_occ_atexit;
+static void nk_occ_print(void)
+{
+    nk_print_stats("pvs_occ", &nk_occ_st);
+    fprintf(stderr, "[spu-native]   pvs_occ: %llu objects, %llu volumes run (%llu with 4 planes or less), %llu object x volume tests, %llu of them with all the planes\n",
+            nk_occ_tot.objs, nk_occ_tot.passes, nk_occ_tot.small_vol, nk_occ_tot.pairs, nk_occ_tot.detail);
+    fflush(stderr);
+}
+static __attribute__((noinline)) void nk_occ_flush(nk_occ_tl* t)
+{
+    const unsigned before = NK_ADD(nk_occ_st.calls, t->calls);
+    NK_ADD(nk_occ_st.native, t->native); NK_ADD(nk_occ_st.quads, t->objs);
+    NK_ADD(nk_occ_tot.objs, t->objs); NK_ADD(nk_occ_tot.pairs, t->pairs); NK_ADD(nk_occ_tot.detail, t->detail);
+    NK_ADD(nk_occ_tot.small_vol, t->small_vol); NK_ADD(nk_occ_tot.passes, t->passes);
+    if (((before + t->calls) >> 18) != (before >> 18)) nk_occ_print();
+    memset(t, 0, sizeof *t);
+}
+
+static inline uint32_t nk_rd32(const uint8_t* ls, uint32_t a) { uint32_t v; memcpy(&v, ls + a, 4); return __builtin_bswap32(v); }
+static inline void nk_wr32(uint8_t* ls, uint32_t a, uint32_t v) { v = __builtin_bswap32(v); memcpy(ls + a, &v, 4); }
+static inline int nk_ovl(uint32_t a0, uint32_t a1, uint32_t b0, uint32_t b1) { return a0 < b1 && b0 < a1; }
+
+/* all the planes against the 8 corners of one object: 1 = a corner is outside a plane (kept), 0 = the box is inside the volume */
+static inline int nk_occ_detail(const uint8_t* o, const float (*pl)[4], uint32_t np, __m256* bad)
+{
+    const __m256i bs = _mm256_broadcastsi128_si256(nk_bswap_mask());
+    const __m256 absm = _mm256_castsi256_ps(_mm256_set1_epi32(0x7FFFFFFF)), bnd = _mm256_set1_ps(1e18f);
+#define NK_LD2(a) _mm256_castsi256_ps(_mm256_shuffle_epi8(_mm256_inserti128_si256(_mm256_castsi128_si256( \
+                      _mm_loadu_si128((const __m128i*)(o + (a)))), _mm_loadu_si128((const __m128i*)(o + (a) + 0x40)), 1), bs))
+    const __m256 r0 = NK_LD2(0x00), r1 = NK_LD2(0x10), r2 = NK_LD2(0x20), r3 = NK_LD2(0x30);     /* corners 0 | 4, 1 | 5, 2 | 6, 3 | 7 */
+#undef NK_LD2
+#define NK_BIG(v) _mm256_cmp_ps(_mm256_and_ps((v), absm), bnd, _CMP_NLT_UQ)
+    *bad = _mm256_or_ps(*bad, _mm256_or_ps(_mm256_or_ps(NK_BIG(r0), NK_BIG(r1)), _mm256_or_ps(NK_BIG(r2), NK_BIG(r3))));
+#undef NK_BIG
+    const __m256 t0 = _mm256_unpacklo_ps(r0, r1), t1 = _mm256_unpackhi_ps(r0, r1), t2 = _mm256_unpacklo_ps(r2, r3), t3 = _mm256_unpackhi_ps(r2, r3);
+    const __m256 CX = _mm256_shuffle_ps(t0, t2, 0x44), CY = _mm256_shuffle_ps(t0, t2, 0xEE),
+                 CZ = _mm256_shuffle_ps(t1, t3, 0x44), CW = _mm256_shuffle_ps(t1, t3, 0xEE);
+    const __m256 zero = _mm256_setzero_ps();
+    for (uint32_t k = 0; k < np; k++) {
+        const __m256 d = _mm256_add_ps(_mm256_fmadd_ps(CY, _mm256_set1_ps(pl[k][1]), _mm256_mul_ps(CX, _mm256_set1_ps(pl[k][0]))),
+                                       _mm256_fmadd_ps(CW, _mm256_set1_ps(pl[k][3]), _mm256_mul_ps(CZ, _mm256_set1_ps(pl[k][2]))));
+        if (_mm256_movemask_ps(_mm256_cmp_ps(d, zero, _CMP_LT_OQ))) return 1;
+    }
+    return 0;
+}
+
+/* Runs the stage on `ls`; *ret = the count left. NKR_OK, or the reason it refused (nothing written then). */
+static __attribute__((noinline)) int nk_occ_core(const spu_context* ctx, uint8_t* ls, uint32_t* ret, nk_occ_tl* tl)
+{
+    const uint32_t SZ = SPU_LS_MASK + 1u;
+    if (g_spu_ls_rdiag != 0 || g_spu_ls_wdiag != 0) return NKR_DIAG;
+    const uint32_t P = ctx->gpr[3]._u32[0];
+    if ((P & 15u) || P > SZ - 0xB0u) return NKR_RANGE;
+    const uint32_t n = nk_rd32(ls, P), m = nk_rd32(ls, P + 0xA0);
+    if (n == 0 || m == 0) { *ret = 0; return NKR_OK; }
+    if (n > NK_OCC_MAXN) return NKR_BIG;
+    const uint32_t in = nk_rd32(ls, P + 0x30), A = nk_rd32(ls, P + 0x10), Bp = nk_rd32(ls, P + 0x14), out = nk_rd32(ls, P + 0x40), ctr = nk_rd32(ls, P + 0x80);
+    if ((A & 3u) || A > SZ - 0x40u || (Bp & 15u) || Bp > SZ - 0x4A10u) return NKR_RANGE;
+    const uint32_t OBJ = nk_rd32(ls, A + 0x30);
+    const uint32_t VS = Bp + (uint32_t)ls[Bp + 0x4A0C] * 0x4800u;
+    if ((OBJ & 15u) || OBJ >= SZ || VS > SZ - 0x4800u - 16u * NK_OCC_MAXPL) return NKR_RANGE;
+    if ((in & 3u) || (out & 3u) || in > SZ - 4u * n || out > SZ - 4u * n || ctr >= SZ || (ctx->gpr[1]._u32[0] & 15u)) return NKR_RANGE;
+    const uint32_t cq = ctr & ~15u, oq0 = out & ~15u, oq1 = (out + 4u * n + 15u) & ~15u;
+    if (nk_ovl(oq0, oq1, cq, cq + 16u)) return NKR_OVERLAP;
+    if (in != out && nk_ovl(oq0, oq1, in & ~15u, (in + 4u * n + 15u) & ~15u)) return NKR_OVERLAP;
+    if (nk_ovl(cq, cq + 16u, in & ~15u, (in + 4u * n + 15u) & ~15u)) return NKR_OVERLAP;
+    const uint32_t v0 = VS, v1 = VS + 0x4800u + 16u * NK_OCC_MAXPL, b0 = Bp + 0x4A00u, b1 = Bp + 0x4A10u;
+    if (nk_ovl(oq0, oq1, v0, v1) || nk_ovl(cq, cq + 16u, v0, v1) || nk_ovl(oq0, oq1, b0, b1) || nk_ovl(cq, cq + 16u, b0, b1)) return NKR_OVERLAP;
+
+    nk_occ_buf* b = nk_occ_b;
+    if (__builtin_expect(!b, 0)) {
+        b = nk_occ_b = (nk_occ_buf*)malloc(sizeof *b);
+        if (!b) return NKR_RANGE;
+        if (!nk_occ_lut_ok) {
+            for (unsigned mk = 0; mk < 256; mk++) {
+                unsigned w = 0;
+                for (unsigned i = 0; i < 8; i++) if (mk >> i & 1) nk_occ_lut[mk][w++] = i;
+                for (unsigned i = 0; i < 8; i++) if (!(mk >> i & 1)) nk_occ_lut[mk][w++] = i;
+            }
+            nk_occ_lut_ok = 1;
+        }
+    }
+    /* the two lists in host order, the largest index */
+    const __m256i bs = _mm256_broadcastsi128_si256(nk_bswap_mask());
+    __m256i mx = _mm256_setzero_si256();
+    for (uint32_t j = 0; j < n; j += 8) {
+        uint32_t t[8], u[8];
+        const uint32_t k = n - j >= 8 ? 8 : n - j;
+        memset(t, 0, sizeof t); memset(u, 0, sizeof u);
+        memcpy(t, ls + in + 4u * j, 4u * k); memcpy(u, ls + out + 4u * j, 4u * k);
+        const __m256i v = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)t), bs);
+        _mm256_storeu_si256((__m256i*)(b->in0 + j), v);
+        _mm256_storeu_si256((__m256i*)(b->img + j), _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)u), bs));
+        mx = _mm256_max_epu32(mx, v);
+    }
+    uint32_t mxa[8], maxidx = 0;
+    _mm256_storeu_si256((__m256i*)mxa, mx);
+    for (int i = 0; i < 8; i++) if (mxa[i] > maxidx) maxidx = mxa[i];
+    if (maxidx >= (SZ - OBJ) / 128u) return NKR_WRAP;
+    const uint32_t ob1 = OBJ + 128u * (maxidx + 1u);
+    if (nk_ovl(oq0, oq1, OBJ, ob1) || nk_ovl(cq, cq + 16u, OBJ, ob1)) return NKR_OVERLAP;
+
+    /* corner 0 of every object, one array per component */
+    __m256 bad = _mm256_setzero_ps();
+    const __m256 absm = _mm256_castsi256_ps(_mm256_set1_epi32(0x7FFFFFFF)), bnd = _mm256_set1_ps(1e18f), zero = _mm256_setzero_ps();
+    {
+        __m128 badq = _mm_setzero_ps();
+        const __m128 absq = _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF)), bndq = _mm_set1_ps(1e18f);
+        for (uint32_t j = n; j < ((n + 7u) & ~7u) + 8u; j++) b->in0[j] = b->in0[0];
+        for (uint32_t j = 0; j < ((n + 3u) & ~3u); j += 4) {
+            __m128 q0 = _mm_castsi128_ps(nk_ldi(ls, OBJ + 128u * b->in0[j])),      q1 = _mm_castsi128_ps(nk_ldi(ls, OBJ + 128u * b->in0[j + 1])),
+                   q2 = _mm_castsi128_ps(nk_ldi(ls, OBJ + 128u * b->in0[j + 2])),  q3 = _mm_castsi128_ps(nk_ldi(ls, OBJ + 128u * b->in0[j + 3]));
+            badq = _mm_or_ps(badq, _mm_or_ps(_mm_or_ps(_mm_cmpnlt_ps(_mm_and_ps(q0, absq), bndq), _mm_cmpnlt_ps(_mm_and_ps(q1, absq), bndq)),
+                                             _mm_or_ps(_mm_cmpnlt_ps(_mm_and_ps(q2, absq), bndq), _mm_cmpnlt_ps(_mm_and_ps(q3, absq), bndq))));
+            _MM_TRANSPOSE4_PS(q0, q1, q2, q3);
+            _mm_storeu_ps(b->ox + j, q0); _mm_storeu_ps(b->oy + j, q1); _mm_storeu_ps(b->oz + j, q2); _mm_storeu_ps(b->ow + j, q3);
+        }
+        if (_mm_movemask_ps(badq)) return NKR_NAN;
+        for (uint32_t j = (n + 3u) & ~3u; j < ((n + 7u) & ~7u) + 8u; j++) b->ox[j] = b->oy[j] = b->oz[j] = b->ow[j] = 0.0f;
+    }
+
+    uint32_t cnt = n, pass = 0;
+    const uint32_t img_n = n;
+    for (;;) {
+        const uint32_t V = VS + (pass & 63u) * 0x120u;
+        const uint32_t np = nk_rd32(ls, V + 0x110);
+        if (np > NK_OCC_MAXPL) return NKR_RANGE;
+        float pl[NK_OCC_MAXPL][4];
+        {
+            __m128 badq = _mm_setzero_ps();
+            const __m128 absq = _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF)), bndq = _mm_set1_ps(1e18f);
+            for (uint32_t k = 0; k < np; k++) {
+                const __m128 q = _mm_castsi128_ps(nk_ldi(ls, V + 16u * k));
+                badq = _mm_or_ps(badq, _mm_cmpnlt_ps(_mm_and_ps(q, absq), bndq));
+                _mm_storeu_ps(pl[k], q);
+            }
+            if (_mm_movemask_ps(badq)) return NKR_NAN;
+        }
+        const uint32_t keep_n = cnt + 8u < img_n ? cnt + 8u : img_n;           /* img words this volume may touch */
+        memcpy(b->prev, b->img, 4u * keep_n);
+        const uint32_t* const src = pass ? b->prev : b->in0;
+        uint32_t w = 0, last_keep = 1;
+        tl->passes++; tl->pairs += cnt; if (np <= 4) tl->small_vol++;
+        __m256 PX[5], PY[5], PZ[5], PW[5];
+        if (np > 4) for (int k = 0; k < 5; k++) { PX[k] = _mm256_set1_ps(pl[k][0]); PY[k] = _mm256_set1_ps(pl[k][1]); PZ[k] = _mm256_set1_ps(pl[k][2]); PW[k] = _mm256_set1_ps(pl[k][3]); }
+        for (uint32_t g = 0; g < cnt; g += 8) {
+            const __m256 OX = _mm256_loadu_ps(b->ox + g), OY = _mm256_loadu_ps(b->oy + g), OZ = _mm256_loadu_ps(b->oz + g), OW = _mm256_loadu_ps(b->ow + g);
+            const unsigned valid = cnt - g >= 8 ? 0xFFu : (1u << (cnt - g)) - 1u;
+            unsigned keep = 0, cand = valid;
+            if (np > 4) {
+                __m256 neg = zero;
+                for (int k = 0; k < 5; k++) {
+                    const __m256 d = _mm256_add_ps(_mm256_fmadd_ps(OY, PY[k], _mm256_mul_ps(OX, PX[k])), _mm256_fmadd_ps(OW, PW[k], _mm256_mul_ps(OZ, PZ[k])));
+                    neg = _mm256_or_ps(neg, _mm256_cmp_ps(d, zero, _CMP_LT_OQ));
+                }
+                keep = (unsigned)_mm256_movemask_ps(neg) & valid;
+                cand = ~keep & valid;
+            }
+            while (cand) {
+                const unsigned i = (unsigned)__builtin_ctz(cand);
+                cand &= cand - 1u;
+                tl->detail++;
+                if (nk_occ_detail(ls + OBJ + 128u * src[g + i], pl, np, &bad)) keep |= 1u << i;
+            }
+            const __m256i perm = _mm256_loadu_si256((const __m256i*)nk_occ_lut[keep]);
+            _mm256_storeu_ps(b->ox + w, _mm256_permutevar8x32_ps(OX, perm)); _mm256_storeu_ps(b->oy + w, _mm256_permutevar8x32_ps(OY, perm));
+            _mm256_storeu_ps(b->oz + w, _mm256_permutevar8x32_ps(OZ, perm)); _mm256_storeu_ps(b->ow + w, _mm256_permutevar8x32_ps(OW, perm));
+            _mm256_storeu_si256((__m256i*)(b->img + w), _mm256_permutevar8x32_epi32(_mm256_loadu_si256((const __m256i*)(src + g)), perm));
+            w += (unsigned)__builtin_popcount(keep);
+            if (cnt - g <= 8) last_keep = keep >> (cnt - g - 1u) & 1u;
+        }
+        /* what the lifted loop leaves past the kept ones: the words as they were, but the last object's index when it was dropped */
+        for (uint32_t j = w; j < keep_n; j++) b->img[j] = b->prev[j];
+        if (!last_keep) b->img[w] = src[cnt - 1u];
+        pass++;
+        cnt = w;
+        if (!(m > pass && cnt != 0)) break;
+    }
+    if (_mm256_movemask_ps(bad)) return NKR_NAN;
+    for (uint32_t j = 0; j < n; j++) nk_wr32(ls, out + 4u * j, b->img[j]);
+    nk_wr32(ls, cq, nk_rd32(ls, cq) + (n - cnt));
+    tl->objs += n;
+    *ret = cnt;
+    return NKR_OK;
+}
+
+typedef struct { uint8_t* ls; uint32_t ret; int armed; u128 gpr[128]; unsigned long long t0, ticks_native; } nk_occ_cmp;
+static _Thread_local nk_occ_cmp nk_occ_c;
+
+/* returns 1 = handled (the caller returns), 0 = run the lifted function, 2 = run it, then call nk_pvs_occ_end */
+static int nk_pvs_occ_begin(spu_context* ctx)
+{
+    const int mode = nk_mode();
+    if (mode == 0) return 0;
+    if (__builtin_expect(ctx->int_enable && (ctx->event_status & ctx->event_mask), 0)) return 0;   /* an event is pending: the lifted fragments take it */
+    if (__builtin_expect(!nk_occ_atexit, 0)) { nk_occ_atexit = 1; atexit(nk_occ_print); }
+    nk_occ_tl* const tl = &nk_occ_t;
+    uint32_t ret = 0;
+    if (mode == 1) {
+        const int rc = nk_occ_core(ctx, ctx->ls, &ret, tl);
+        tl->calls++;
+        if (rc == NKR_OK) { tl->native++; for (int i = 0; i < 4; i++) ctx->gpr[3]._u32[i] = ret; }
+        else NK_ADD(nk_occ_st.reason[rc], 1);
+        if (__builtin_expect(tl->calls >= 1024, 0)) nk_occ_flush(tl);
+        return rc == NKR_OK;
+    }
+    /* mode 2: the kernel on a copy of the LS, then the lifted function for real (the first PORT_SPU_FUSE_CMP calls) */
+    nk_occ_cmp* c = &nk_occ_c;
+    c->armed = 0;
+    const unsigned nc = NK_ADD(nk_occ_st.calls, 1) + 1;
+    if ((int)nc > nkf_cmp_limit()) return 0;
+    if (!c->ls) { c->ls = (uint8_t*)malloc(SPU_LS_SIZE); if (!c->ls) return 0; }
+    memcpy(c->ls, ctx->ls, SPU_LS_SIZE);
+    nk_occ_tl t2; memset(&t2, 0, sizeof t2);
+    const unsigned long long t0 = __rdtsc();
+    const int rc = nk_occ_core(ctx, c->ls, &ret, &t2);
+    c->ticks_native = __rdtsc() - t0;
+    if (rc != NKR_OK) { NK_ADD(nk_occ_st.reason[rc], 1); return 0; }
+    NK_ADD(nk_occ_st.quads, t2.objs);
+    NK_ADD(nk_occ_tot.objs, t2.objs); NK_ADD(nk_occ_tot.pairs, t2.pairs); NK_ADD(nk_occ_tot.detail, t2.detail);
+    NK_ADD(nk_occ_tot.small_vol, t2.small_vol); NK_ADD(nk_occ_tot.passes, t2.passes);
+    c->ret = ret; memcpy(c->gpr, ctx->gpr, sizeof c->gpr); c->armed = 1;
+    if (nc == (unsigned)nkf_cmp_limit() || (nc & 0xFFFu) == 0) nk_occ_print();
+    c->t0 = __rdtsc();
+    return 2;
+}
+
+static void nk_pvs_occ_end(spu_context* ctx)
+{
+    nk_occ_cmp* c = &nk_occ_c;
+    if (!c->armed) return;
+    c->armed = 0;
+    const unsigned long long lifted_ticks = __rdtsc() - c->t0;
+    if (g_spu_trampoline_fn) { NK_ADD(nk_occ_st.cmp_skipped, 1); return; }      /* the lifted loop left through an interrupt: not finished */
+    NK_ADD(nk_occ_st.timed_calls, 1); NK_ADD(nk_occ_st.timed_quads, (unsigned long long)(nk_rd32(c->ls, c->gpr[3]._u32[0] & SPU_LS_MASK & ~15u) + 1u));
+    NK_ADD(nk_occ_st.ticks_native, c->ticks_native); NK_ADD(nk_occ_st.ticks_lifted, lifted_ticks);
+    int bad = 0;
+    static unsigned logged;
+    if (memcmp(ctx->ls, c->ls, SPU_LS_SIZE) != 0) {
+        bad = 1;
+        for (uint32_t i = 0; i < SPU_LS_SIZE; i++)
+            if (ctx->ls[i] != c->ls[i]) {
+                if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH pvs_occ: LS %05X lifted %02X native %02X (P %05X)\n", i, ctx->ls[i], c->ls[i], c->gpr[3]._u32[0]);
+                break;
+            }
+    }
+    for (int i = 0; i < 4; i++)
+        if (ctx->gpr[3]._u32[i] != c->ret) {
+            if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH pvs_occ: r3 word %d lifted %u native %u\n", i, ctx->gpr[3]._u32[i], c->ret);
+            bad = 1;
+        }
+    for (int r = 0; r < 128; r++) {
+        if (r >= 2 && r < 80) continue;
+        if (memcmp(&ctx->gpr[r], &c->gpr[r], 16) != 0) {
+            if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH pvs_occ: r%d changed by the lifted function\n", r);
+            bad = 1;
+        }
+    }
+    if (bad) NK_ADD(nk_occ_st.cmp_bad, 1); else NK_ADD(nk_occ_st.cmp_ok, 1);
+}
+
+/* ===================================================================================================================
+ * pvs_vol: pvsjob (image 221) function 0x9A28, another stage of the culling pipeline: every object of a list (a box, 8 corners)
+ * against a set of volumes; the object is dropped when it is wholly inside one volume. Hand-written, 2026-12-09: 28 % of the
+ * longest pvsjob of a heavy frame (1.46 of 5.2 ms).
+ *
+ *   r3 = P (LS):  [P] n objects   [P+0x10] A   [P+0x30] input list (u32 object indices)   [P+0x40] output list
+ *                 [P+0x80] -> counter of dropped objects   [P+0x90] W   [P+0xC0] m volumes
+ *   objects: 128 bytes each at OBJ = [A+0x30] + 128 * index = 8 corners (x, y, z, w);
+ *   volumes: 0x120 bytes each from W + 0x900: planes (x, y, z, w) from +0, their count at +0x110.
+ *   For each object, in list order: out[kept so far] = index, then for each volume: for each plane,
+ *       d(corner) = fa(fma(p.z, c.z, fma(p.y, c.y, fm(p.x, c.x))), p.w);  "max of the 8 d > 0" -> the box is not inside: next volume;
+ *     a volume whose planes all fail that test holds the box: the object is dropped (the count does not advance); an object
+ *     no volume holds is kept. At the end the counter word goes up by the number dropped; returns the count kept (r3).
+ *   How it is the same: the dots are the lifted operations on the same values, one lane per corner; the lifted "max > 0" is
+ *   "one d > 0" as long as no d is a NaN, and the lifted compares take another path when a lane is unordered (SPU_FLOAT_XCMP),
+ *   so the kernel REFUSES (nothing written, the lifted function runs) unless every component of the planes and of the corners
+ *   it used is below 1e18 in magnitude. The output list is left as the lifted code leaves it: the kept indices, then the last
+ *   object's index when that one was dropped (an index is stored BEFORE the object is tested).
+ *   r3 words 1-3: the lifted code adds "words 1-3 of the plane count's quadword > the plane count" (0 or -1) for every object
+ *   dropped, 1 for every object kept; reproduced. The other registers it leaves are volatile (the stage is called by pointer).
+ *   Refused too: data not aligned as the game's is, lists / objects / volumes that wrap or overlap what is written, n > 4096,
+ *   m > 128, a volume of more than 17 planes.
+ * =================================================================================================================== */
+#define NK_VOL_MAXN 4096u
+#define NK_VOL_MAXM 128u
+#define NK_VOL_MAXPL 17u
+typedef struct {
+    uint32_t in0[NK_VOL_MAXN + 8];                       /* the input list (host order) */
+    uint32_t kept[NK_VOL_MAXN + 8];                      /* the output list's first words as the lifted code would leave them */
+    float pl[NK_VOL_MAXM][NK_VOL_MAXPL][4];
+    uint32_t np[NK_VOL_MAXM];
+    uint32_t g[NK_VOL_MAXM][3];                          /* what an object dropped by this volume adds to words 1-3 of r3 */
+} nk_vol_buf;
+static _Thread_local nk_vol_buf* nk_vol_b;
+typedef struct { unsigned calls, native; unsigned long long objs, dropped, vols; } nk_vol_tl;
+static nk_stats nk_vol_st;
+static struct { unsigned long long objs, dropped, vols; } nk_vol_tot;
+static _Thread_local nk_vol_tl nk_vol_t;
+static int nk_vol_atexit;
+static void nk_vol_print(void)
+{
+    nk_print_stats("pvs_vol", &nk_vol_st);
+    fprintf(stderr, "[spu-native]   pvs_vol: %llu objects, %llu dropped, %llu object x volume tests\n", nk_vol_tot.objs, nk_vol_tot.dropped, nk_vol_tot.vols);
+    fflush(stderr);
+}
+static __attribute__((noinline)) void nk_vol_flush(nk_vol_tl* t)
+{
+    const unsigned before = NK_ADD(nk_vol_st.calls, t->calls);
+    NK_ADD(nk_vol_st.native, t->native); NK_ADD(nk_vol_st.quads, t->objs);
+    NK_ADD(nk_vol_tot.objs, t->objs); NK_ADD(nk_vol_tot.dropped, t->dropped); NK_ADD(nk_vol_tot.vols, t->vols);
+    if (((before + t->calls) >> 18) != (before >> 18)) nk_vol_print();
+    memset(t, 0, sizeof *t);
+}
+
+/* Runs the stage on `ls`; ret = the 4 words of r3. NKR_OK, or the reason it refused (nothing written then). */
+static __attribute__((noinline)) int nk_vol_core(const spu_context* ctx, uint8_t* ls, uint32_t ret[4], nk_vol_tl* tl)
+{
+    const uint32_t SZ = SPU_LS_MASK + 1u;
+    if (g_spu_ls_rdiag != 0 || g_spu_ls_wdiag != 0) return NKR_DIAG;
+    const uint32_t P = ctx->gpr[3]._u32[0];
+    if ((P & 15u) || P > SZ - 0xD0u || (ctx->gpr[1]._u32[0] & 15u)) return NKR_RANGE;
+    const uint32_t n = nk_rd32(ls, P), m = nk_rd32(ls, P + 0xC0);
+    if (n == 0) { ret[0] = ret[1] = ret[2] = ret[3] = 0; return NKR_OK; }      /* the lifted code rewrites the counter with itself */
+    if (n > NK_VOL_MAXN || m > NK_VOL_MAXM) return NKR_BIG;
+    const uint32_t in = nk_rd32(ls, P + 0x30), A = nk_rd32(ls, P + 0x10), out = nk_rd32(ls, P + 0x40), ctr = nk_rd32(ls, P + 0x80);
+    const uint32_t VB = nk_rd32(ls, P + 0x90) + 0x900u;
+    if ((A & 3u) || A > SZ - 0x40u) return NKR_RANGE;
+    const uint32_t OBJ = nk_rd32(ls, A + 0x30);
+    if ((OBJ & 15u) || OBJ >= SZ || (VB & 15u) || VB > SZ || 0x120u * m > SZ - VB) return NKR_RANGE;
+    if ((in & 3u) || (out & 3u) || in > SZ - 4u * n || out > SZ - 4u * n || ctr >= SZ) return NKR_RANGE;
+    const uint32_t cq = ctr & ~15u, oq0 = out & ~15u, oq1 = (out + 4u * n + 15u) & ~15u, iq0 = in & ~15u, iq1 = (in + 4u * n + 15u) & ~15u;
+    if (nk_ovl(oq0, oq1, cq, cq + 16u) || nk_ovl(cq, cq + 16u, iq0, iq1)) return NKR_OVERLAP;
+    if (in != out && nk_ovl(oq0, oq1, iq0, iq1)) return NKR_OVERLAP;
+    const uint32_t v1 = VB + 0x120u * m, aq = (A + 0x30u) & ~15u;
+    if (nk_ovl(oq0, oq1, VB, v1) || nk_ovl(cq, cq + 16u, VB, v1) || nk_ovl(oq0, oq1, P, P + 0xD0u) || nk_ovl(cq, cq + 16u, P, P + 0xD0u) ||
+        nk_ovl(oq0, oq1, aq, aq + 16u) || nk_ovl(cq, cq + 16u, aq, aq + 16u)) return NKR_OVERLAP;
+
+    nk_vol_buf* b = nk_vol_b;
+    if (__builtin_expect(!b, 0)) {
+        b = nk_vol_b = (nk_vol_buf*)malloc(sizeof *b);
+        if (!b) return NKR_RANGE;
+    }
+    /* the input list in host order, the largest index */
+    const __m256i bs = _mm256_broadcastsi128_si256(nk_bswap_mask());
+    __m256i mx = _mm256_setzero_si256();
+    for (uint32_t j = 0; j < n; j += 8) {
+        uint32_t t[8];
+        const uint32_t k = n - j >= 8 ? 8 : n - j;
+        memset(t, 0, sizeof t);
+        memcpy(t, ls + in + 4u * j, 4u * k);
+        const __m256i v = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)t), bs);
+        _mm256_storeu_si256((__m256i*)(b->in0 + j), v);
+        mx = _mm256_max_epu32(mx, v);
+    }
+    uint32_t mxa[8], maxidx = 0;
+    _mm256_storeu_si256((__m256i*)mxa, mx);
+    for (int i = 0; i < 8; i++) if (mxa[i] > maxidx) maxidx = mxa[i];
+    if (m) {
+        if (maxidx >= (SZ - OBJ) / 128u) return NKR_WRAP;
+        const uint32_t ob1 = OBJ + 128u * (maxidx + 1u);
+        if (nk_ovl(oq0, oq1, OBJ, ob1) || nk_ovl(cq, cq + 16u, OBJ, ob1)) return NKR_OVERLAP;
+    }
+    /* the planes of the m volumes */
+    {
+        __m128 badq = _mm_setzero_ps();
+        const __m128 absq = _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF)), bndq = _mm_set1_ps(1e18f);
+        for (uint32_t v = 0; v < m; v++) {
+            const uint32_t V = VB + 0x120u * v, np = nk_rd32(ls, V + 0x110);
+            if (np > NK_VOL_MAXPL) return NKR_RANGE;
+            b->np[v] = np;
+            for (int k = 0; k < 3; k++) b->g[v][k] = nk_rd32(ls, V + 0x114u + 4u * (uint32_t)k) > np ? 0xFFFFFFFFu : 0u;
+            for (uint32_t k = 0; k < np; k++) {
+                const __m128 q = _mm_castsi128_ps(nk_ldi(ls, V + 16u * k));
+                badq = _mm_or_ps(badq, _mm_cmpnlt_ps(_mm_and_ps(q, absq), bndq));
+                _mm_storeu_ps(b->pl[v][k], q);
+            }
+        }
+        if (_mm_movemask_ps(badq)) return NKR_NAN;
+    }
+
+    __m256 bad = _mm256_setzero_ps();
+    const __m256 absm = _mm256_castsi256_ps(_mm256_set1_epi32(0x7FFFFFFF)), bnd = _mm256_set1_ps(1e18f), zero = _mm256_setzero_ps();
+    uint32_t K = 0, acc[3] = { 0, 0, 0 }, last_keep = 1;
+    unsigned long long vols = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t idx = b->in0[i];
+        b->kept[K] = idx;
+        uint32_t keep = 1, dv = 0;
+        if (m) {
+            const uint8_t* const o = ls + OBJ + 128u * idx;
+#define NK_LD2(a) _mm256_castsi256_ps(_mm256_shuffle_epi8(_mm256_inserti128_si256(_mm256_castsi128_si256( \
+                      _mm_loadu_si128((const __m128i*)(o + (a)))), _mm_loadu_si128((const __m128i*)(o + (a) + 0x40)), 1), bs))
+            const __m256 r0 = NK_LD2(0x00), r1 = NK_LD2(0x10), r2 = NK_LD2(0x20), r3 = NK_LD2(0x30);     /* corners 0 | 4, 1 | 5, 2 | 6, 3 | 7 */
+#undef NK_LD2
+#define NK_BIG(v) _mm256_cmp_ps(_mm256_and_ps((v), absm), bnd, _CMP_NLT_UQ)
+            bad = _mm256_or_ps(bad, _mm256_or_ps(_mm256_or_ps(NK_BIG(r0), NK_BIG(r1)), _mm256_or_ps(NK_BIG(r2), NK_BIG(r3))));
+#undef NK_BIG
+            const __m256 t0 = _mm256_unpacklo_ps(r0, r1), t1 = _mm256_unpackhi_ps(r0, r1), t2 = _mm256_unpacklo_ps(r2, r3), t3 = _mm256_unpackhi_ps(r2, r3);
+            const __m256 CX = _mm256_shuffle_ps(t0, t2, 0x44), CY = _mm256_shuffle_ps(t0, t2, 0xEE), CZ = _mm256_shuffle_ps(t1, t3, 0x44);
+            uint32_t v = 0;
+            for (; v < m; v++) {
+                const uint32_t np = b->np[v];
+                const float (*pl)[4] = b->pl[v];
+                uint32_t k = 0;
+                for (; k < np; k++) {
+                    const __m256 d = _mm256_add_ps(_mm256_fmadd_ps(_mm256_broadcast_ss(&pl[k][2]), CZ,
+                                                   _mm256_fmadd_ps(_mm256_broadcast_ss(&pl[k][1]), CY, _mm256_mul_ps(_mm256_broadcast_ss(&pl[k][0]), CX))),
+                                                   _mm256_broadcast_ss(&pl[k][3]));
+                    if (_mm256_movemask_ps(_mm256_cmp_ps(d, zero, _CMP_GT_OQ))) break;
+                }
+                if (k == np) { keep = 0; dv = v; break; }
+            }
+            vols += (v < m) ? v + 1u : m;
+        }
+        if (keep) K++;
+        else { acc[0] += b->g[dv][0]; acc[1] += b->g[dv][1]; acc[2] += b->g[dv][2]; }
+        last_keep = keep;
+    }
+    if (_mm256_movemask_ps(bad)) return NKR_NAN;
+    const uint32_t nw = K + (last_keep ? 0u : 1u);
+    for (uint32_t j = 0; j < nw; j++) nk_wr32(ls, out + 4u * j, b->kept[j]);
+    nk_wr32(ls, cq, nk_rd32(ls, cq) + (n - K));
+    ret[0] = K; ret[1] = K + acc[0]; ret[2] = K + acc[1]; ret[3] = K + acc[2];
+    tl->objs += n; tl->dropped += n - K; tl->vols += vols;
+    return NKR_OK;
+}
+
+typedef struct { uint8_t* ls; uint32_t ret[4]; int armed; u128 gpr[128]; unsigned long long t0, ticks_native; } nk_vol_cmp;
+static _Thread_local nk_vol_cmp nk_vol_c;
+
+/* returns 1 = handled (the caller returns), 0 = run the lifted function, 2 = run it, then call nk_pvs_vol_end */
+static int nk_pvs_vol_begin(spu_context* ctx)
+{
+    const int mode = nk_mode();
+    if (mode == 0) return 0;
+    if (__builtin_expect(ctx->int_enable && (ctx->event_status & ctx->event_mask), 0)) return 0;   /* an event is pending: the lifted code takes it */
+    if (__builtin_expect(!nk_vol_atexit, 0)) { nk_vol_atexit = 1; atexit(nk_vol_print); }
+    nk_vol_tl* const tl = &nk_vol_t;
+    uint32_t ret[4] = { 0, 0, 0, 0 };
+    if (mode == 1) {
+        const int rc = nk_vol_core(ctx, ctx->ls, ret, tl);
+        tl->calls++;
+        if (rc == NKR_OK) { tl->native++; for (int i = 0; i < 4; i++) ctx->gpr[3]._u32[i] = ret[i]; }
+        else NK_ADD(nk_vol_st.reason[rc], 1);
+        if (__builtin_expect(tl->calls >= 1024, 0)) nk_vol_flush(tl);
+        return rc == NKR_OK;
+    }
+    /* mode 2: the kernel on a copy of the LS, then the lifted function for real (the first PORT_SPU_FUSE_CMP calls) */
+    nk_vol_cmp* c = &nk_vol_c;
+    c->armed = 0;
+    const unsigned nc = NK_ADD(nk_vol_st.calls, 1) + 1;
+    if ((int)nc > nkf_cmp_limit()) return 0;
+    if (!c->ls) { c->ls = (uint8_t*)malloc(SPU_LS_SIZE); if (!c->ls) return 0; }
+    memcpy(c->ls, ctx->ls, SPU_LS_SIZE);
+    nk_vol_tl t2; memset(&t2, 0, sizeof t2);
+    const unsigned long long t0 = __rdtsc();
+    const int rc = nk_vol_core(ctx, c->ls, ret, &t2);
+    c->ticks_native = __rdtsc() - t0;
+    if (rc != NKR_OK) { NK_ADD(nk_vol_st.reason[rc], 1); return 0; }
+    NK_ADD(nk_vol_st.quads, t2.objs);
+    NK_ADD(nk_vol_tot.objs, t2.objs); NK_ADD(nk_vol_tot.dropped, t2.dropped); NK_ADD(nk_vol_tot.vols, t2.vols);
+    memcpy(c->ret, ret, sizeof c->ret); memcpy(c->gpr, ctx->gpr, sizeof c->gpr); c->armed = 1;
+    if (nc == (unsigned)nkf_cmp_limit() || (nc & 0xFFFu) == 0) nk_vol_print();
+    c->t0 = __rdtsc();
+    return 2;
+}
+
+static void nk_pvs_vol_end(spu_context* ctx)
+{
+    nk_vol_cmp* c = &nk_vol_c;
+    if (!c->armed) return;
+    c->armed = 0;
+    const unsigned long long lifted_ticks = __rdtsc() - c->t0;
+    if (g_spu_trampoline_fn) { NK_ADD(nk_vol_st.cmp_skipped, 1); return; }      /* the lifted loop left through an interrupt: not finished */
+    NK_ADD(nk_vol_st.timed_calls, 1); NK_ADD(nk_vol_st.timed_quads, (unsigned long long)(nk_rd32(c->ls, c->gpr[3]._u32[0] & SPU_LS_MASK & ~15u) + 1u));
+    NK_ADD(nk_vol_st.ticks_native, c->ticks_native); NK_ADD(nk_vol_st.ticks_lifted, lifted_ticks);
+    int bad = 0;
+    static unsigned logged;
+    if (memcmp(ctx->ls, c->ls, SPU_LS_SIZE) != 0) {
+        bad = 1;
+        for (uint32_t i = 0; i < SPU_LS_SIZE; i++)
+            if (ctx->ls[i] != c->ls[i]) {
+                if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH pvs_vol: LS %05X lifted %02X native %02X (P %05X)\n", i, ctx->ls[i], c->ls[i], c->gpr[3]._u32[0]);
+                break;
+            }
+    }
+    for (int i = 0; i < 4; i++)
+        if (ctx->gpr[3]._u32[i] != c->ret[i]) {
+            if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH pvs_vol: r3 word %d lifted %u native %u\n", i, ctx->gpr[3]._u32[i], c->ret[i]);
+            bad = 1;
+        }
+    for (int r = 0; r < 128; r++) {
+        if (r >= 2 && r < 80) continue;
+        if (memcmp(&ctx->gpr[r], &c->gpr[r], 16) != 0) {
+            if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH pvs_vol: r%d changed by the lifted function\n", r);
+            bad = 1;
+        }
+    }
+    if (bad) NK_ADD(nk_vol_st.cmp_bad, 1); else NK_ADD(nk_vol_st.cmp_ok, 1);
 }

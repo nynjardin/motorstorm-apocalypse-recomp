@@ -30,7 +30,8 @@ INC_AFTER = '#include "../../runtime/spu/spu_helpers.h"\n'
 #                  here, nothing to write); PORT_SPU_NATIVE=2 compares it with the lifted code (registers + whole LS)
 KERNELS = [
     ('jobmod_3a4efdc828fc_e*', '00007BD8', 'pvs_cull', 'native'),   # pvsjob 1.06 (image 221): plane test of the culling pass
-    ('jobmod_3a4efdc828fc_e*', '0000A4C0', 'pvs_pass', 'fuse'),     # pvsjob: the culling pass over a list of objects (planes x 8 corners)
+    ('jobmod_3a4efdc828fc_e*', '0000A4C0', 'pvs_occ', 'native'),    # pvsjob: the occlusion stage (objects x occluder volumes; hand-written 2026-12-08, was the fused 'pvs_pass')
+    ('jobmod_3a4efdc828fc_e*', '00009A28', 'pvs_vol', 'native'),    # pvsjob: boxes (8 corners) x volumes, dropped when wholly inside one (hand-written 2026-12-09)
     ('jobmod_3a4efdc828fc_e*', '00007D70', 'pvs_part', 'fuse'),     # pvsjob: partition by key (clean ABI, 57 lines)
     ('jobmod_3a4efdc828fc_e*', '0000ADD0', 'pvs_add0', 'fuse'),     # pvsjob: loop of 71 lines (2 fragments)
     ('jobmod_176fe5a90d56_e*', '0000AAA0', 'rj_aaa0', 'fuse'),      # renderablejob: one of the flat profile's top functions (~1 ms of lane)

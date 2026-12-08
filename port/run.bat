@@ -56,6 +56,10 @@ rem Checksums of the textures a frame binds again, on 3 helper threads (toolkit 
 rem thread's recording 31 -> 26 ms in that shot. It did not show while the job chain bounded the frame; with the sixth
 rem lane it does (frame 39.6 -> 38.7 ms). 0 = on the render thread, as before 2026-12-08 (and on a small machine).
 if not defined TEX_CSUM_THREADS if "%PORT_BIGCPU%"=="1" set "TEX_CSUM_THREADS=3"
+rem The source bytes of the cached geometry verified by 3 helper threads from the flip on (toolkit patch #142): the FIFO
+rem thread's pass over a frame of 15 000 draws 33.2 -> 29.4 ms (it hashed 28 MB a frame, now 0.1-0.4). 0 = on the FIFO
+rem thread, as before 2026-12-09 (and on a small machine).
+if not defined GEO_PRE_THREADS if "%PORT_BIGCPU%"=="1" set "GEO_PRE_THREADS=3"
 rem Memo of the dxtblendjob SPU job (1.06; port\dxtblend_memo.cpp, scripts\patch_dxtblend_skip.py): a job whose
 rem inputs (two DXT blocks + the blend factor) and output block are what they were at its last run is not run
 rem again (34 jobs a frame on Therapie shopping, 28.7 -> 0.9 ms of lane time, frame -2.5 to -3 ms, 27 -> 30 FPS at

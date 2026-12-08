@@ -25,11 +25,13 @@ foreach ($c0 in $Configs) {
     if ($parts.Count -gt 1 -and $parts[1]) { foreach ($kv in ($parts[1] -split ';')) { $k, $v = $kv -split '=', 2; $envs[$k] = $v } }
     # Pseudo variables: NOFT=1 = no frame trace; SAMP=<thread> = host profile of one thread (drain = the FIFO thread, or a thread
     # name such as "rsx render", "spurs pm"), every sample kept in samp_<label>.txt (heavy_samp.py cuts it to the heavy seconds
-    # with tick_<label>.txt = the host tick at the launch).
+    # with tick_<label>.txt = the host tick at the launch). Several names: SAMP=spurs pm|ppu main. With PS3_SAMPLE_TS=1 and the
+    # frame trace left on, every sample carries its time on the trace's clock: scripts\phase_prof.py (profile of one phase of the frame).
     if ($envs.ContainsKey('NOFT')) { $envs.Remove('NOFT'); $envs.Remove('PS3_FTRACE'); $envs.Remove('PS3_FTRACE_CAP') }
     if ($envs.ContainsKey('SAMP')) {
         $who = $envs['SAMP']; $envs.Remove('SAMP')
-        $envs['PS3_SAMPLE'] = '2'; $envs['PS3_SAMPLE_CALLER'] = '1'; $envs['PS3_SAMPLE_DELAY'] = '120'
+        $ms = '2'; if ($envs.ContainsKey('SAMP_MS')) { $ms = $envs['SAMP_MS']; $envs.Remove('SAMP_MS') }      # SAMP_MS=<n>: the sampling period
+        $envs['PS3_SAMPLE'] = $ms; $envs['PS3_SAMPLE_CALLER'] = '1'; $envs['PS3_SAMPLE_DELAY'] = '120'
         $envs['PS3_SAMPLE_RVAS'] = ("$Out\samp_$label.txt") -replace '\\', '/'
         if ($who -eq 'drain') { $envs['PS3_SAMPLE_DRAIN'] = '1' } else { $envs['PS3_SAMPLE_NAME'] = $who }
     }
