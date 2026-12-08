@@ -37,7 +37,7 @@ def trace(path, min227):
             continue
         k, who, a, b, t0, t1 = line.split()
         k = int(k)
-        if k in (2, 7, 9, 11, 16):
+        if k in (2, 7, 9, 11, 12, 14, 16):
             sp.append((k, int(who), int(a, 16), int(b, 16), float(t0) / 1e3, float(t1) / 1e3))
     req = sorted(s[4] for s in sp if s[0] == 9)
     by = {}
@@ -78,6 +78,20 @@ def trace(path, min227):
             agg.setdefault('job end', []).append(max(s[5] for s in jobs) - a)
         w1 = [s for s in inframe(2, a, b) if s[1] == 1 and s[3] == 0x7FB398]
         agg.setdefault('fifo wait', []).append(sum(s[5] - s[4] for s in w1))
+        # The handoff of the frame to the render worker (render_frame_dispatch, on the FIFO thread, inside its drain): it
+        # waits for the worker to end the frame before (kind 12, a = 2), then for the GPU to end it too (a = 1). Kind 14 =
+        # the GPU's tail behind the worker's recording.
+        hw = [s for s in inframe(12, a, b) if s[2] == 2 and s[4] >= a]
+        hg = [s for s in inframe(12, a, b) if s[2] == 1 and s[4] >= a]
+        if hw:
+            agg.setdefault('hand worker', []).append(sum(s[5] - s[4] for s in hw))
+            agg.setdefault('hand at', []).append(hw[0][4] - a)
+        if hg:
+            agg.setdefault('hand gpu', []).append(sum(s[5] - s[4] for s in hg))
+        gt = [s for s in inframe(14, a, b) if s[4] >= a]
+        if gt:
+            agg.setdefault('gpu tail', []).append(sum(s[5] - s[4] for s in gt))
+            agg.setdefault('gpu end', []).append(gt[-1][5] - a)
     return agg
 
 
@@ -103,6 +117,11 @@ def main():
                 for k in ('227 ms', 'drain busy', 'drain end', 'record len', 'record end', 'job end', 'fifo wait'):
                     if g.get(k):
                         line += ' %s %.1f' % (k, st.median(g[k]))
+                if g.get('hand worker'):
+                    line += '\n               handoff:'
+                    for k in ('hand at', 'hand worker', 'hand gpu', 'gpu tail', 'gpu end'):
+                        if g.get(k):
+                            line += ' %s %.1f' % (k, st.median(g[k]))
         print(line)
 
 
