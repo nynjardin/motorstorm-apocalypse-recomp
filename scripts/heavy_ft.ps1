@@ -3,9 +3,11 @@
 # cap lifted (GCM_SEMA_ACQUIRE=0), PERF=1, a frame trace of -FtLen seconds from -FtStart (game time; the trace file is written when
 # its window ends: that stalls the game for 1-3 s, so the window must end before the presentation does and nothing after it counts).
 #   heavy_ft.ps1 -Track c20 -FtStart 128 -FtLen 50 -Configs 'base','csum3:TEX_CSUM_THREADS=3' [-Out <dir>] [-ExeDir <dir>]
+# The start of the drive on c33 (16 000 draws): -Track c33 -Pres 10 -Drive 35 -FtStart 176 -FtLen 30 (the presentation begins ~167 s after
+# the launch there, 136 s on c20; the drive ~4 s after the presentation ends).
 # Config = <label>[:<NAME=value>;<NAME=value>...]. Output: <Out>\ft_<n>_<label>.txt, log_*, marks_*, run_*; the per-second series
 # is in E:\ms_perf\race_perf_shots\*_hv_<n>_<label>_series.csv.
-param([string[]]$Configs = @('base'), [string]$Track = 'c20', [int]$FtStart = 128, [int]$FtLen = 50, [int]$Pres = 60,
+param([string[]]$Configs = @('base'), [string]$Track = 'c20', [int]$FtStart = 128, [int]$FtLen = 50, [int]$Pres = 60, [int]$Drive = 15,
       [string]$Out = 'E:\ms_perf\scratch\heavy', [string]$ExeDir = '')
 $root = 'I:\Projets\Recomp\MotorStorm'
 Set-Location $root
@@ -38,7 +40,7 @@ foreach ($c0 in $Configs) {
     Set-Content "$Out\tick_$label.txt" ([Environment]::TickCount64)
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         $failed = $null
-        try { & "$root\scripts\race_perf_106.ps1" -Track $Track -Label "hv_$label" -PresentationSeconds $Pres -IdleSeconds 0 -DriveSeconds 15 -StartWait 300 -Env $envs *> "$Out\run_$label.txt" }
+        try { & "$root\scripts\race_perf_106.ps1" -Track $Track -Label "hv_$label" -PresentationSeconds $Pres -IdleSeconds 0 -DriveSeconds $Drive -StartWait 300 -Env $envs *> "$Out\run_$label.txt" }
         catch { $failed = $_.Exception.Message; Add-Content "$Out\run_$label.txt" ("FAILED (attempt $attempt): " + $failed) }
         if (-not $failed -or $failed -notmatch 'menu walk failed') { break }
         Get-Process MotorStormApocalypse -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
