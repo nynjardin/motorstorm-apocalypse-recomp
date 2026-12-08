@@ -301,14 +301,14 @@ struct Portable {
          * at least 12 logical processors (measured on 16; on fewer the game's own threads would share cores). */
         if (GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) >= 12) {
             env_default("SPURS_NSPUS", "6");
-            env_default("SPURS_MAXCONT", "EvoDefault:6,EvoHigh:2");
+            env_default("SPURS_MAXCONT", "EvoDefault:6,EvoHigh:6");
             env_default("TEX_CSUM_THREADS", "3");
         }
         static const char* const kDefaults[][2] = {
             { "SPU_INTERP_UNLIFTED", "1" }, { "PORT_JOBMODS", "1" },
             { "SPURS_MAXCONT", "EvoDefault:5,EvoHigh:2" }, { "PORT_DXT_MEMO", "1" }, { "SPU_MFC_LOOKUP_CACHE", "1" },
             { "PORT_STALL_WATCH", "600" }, { "PORT_PRIORITY", "above" },
-            { "PORT_FIFO_WAIT", "0" }, { "RSX_ASYNC", "1" }, { "PS3_USLEEP_SPIN", "8" },
+            { "PORT_FIFO_WAIT", "3" }, { "PORT_RJ_SPLIT", "200" }, { "RSX_ASYNC", "1" }, { "PS3_USLEEP_SPIN", "8" },
             { "PS3RECOMP_PPU_RESV_OPEN_COUNT", "1" }, { "PS3RECOMP_SPURS_WORKER_WAKE", "1" },
             { "SPU_FLOAT_RZ", "1" }, { "GEO_CACHE", "1" }, { "PORT_SIM_RT", "0" },
             { "GCM_SEMA_ACQUIRE", "1" }, { "GCM_SEMA_ACQUIRE_MS", "250" },

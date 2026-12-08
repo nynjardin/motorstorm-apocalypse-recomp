@@ -10,6 +10,7 @@
 0x0063A3C4   # engine fence Signal
 0x0063C3E4   # engine Event constructor
 0x00E9B9DC   # engine Event Wait/Signal: Signal without the guard (PORT_FENCE_FIX, port/diag_hooks.cpp)
+0x00E9B97C   # engine Event Wait: every wait of the engine, named in the frame trace (PORT_FENCE_FT, port/diag_hooks.cpp)
 0x003E17A8   # games list expiry pass: "Invalidating Game Entry No Players" (port/net_hooks.cpp, PORT_LAN_LIST_FIX)
 0x00639614   # builds the renderablejob records of a pass from an array of objects (port/job_order.cpp, PORT_JOB_ORDER)
 0x0063C1D4   # engine spin lock Acquire (port/diag_hooks.cpp, PORT_LOCK_TRACE)
@@ -26,6 +27,7 @@
 0x002A1B98   # GameStates::FollowTransition setter (object, text): the "port:" texts of the PC GRAPHICS screen (port/game_options.cpp)
 0x00C52C78   # string getter shared by several bindings, GameStates::FollowTransition among them: the port's answers (port/game_options.cpp)
 0x002B5EB8   # the title's simulation clock setup (owner): PORT_SIM_RT finds the clock through it (port/main.cpp, disc func_002D6F30)
+0x00680DD8   # renderer: submits one render job of a bucket (port/job_order.cpp, PORT_RJ_SPLIT)
 0x0066FAF8   # links one bucket job of a render pass into the current command list (port/diag_hooks.cpp, PORT_RJ_LINK)
 0x0044F374   # main view: the pass of the second long renderablejob (port/diag_hooks.cpp, PORT_RJ_LINK)
 # not mapped yet: save writer (PORT_SAVE_TRACE)

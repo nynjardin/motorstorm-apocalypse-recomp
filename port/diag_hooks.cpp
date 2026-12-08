@@ -8,6 +8,7 @@
  * l'EBOOT 1.06"). These hooks count Waits and Signals per event and log a Wait that will block.
  * Return 0 always: the game's function runs. Redo scripts/func_hooks.py after a relift. */
 #include "ppu_recomp.h"
+#include "ps3emu/ps3_ftrace.h"
 
 #include <immintrin.h>
 #include <intrin.h>
@@ -68,9 +69,38 @@ void fence_chain(ppu_context* c)
 }
 }   // namespace
 
+/* PORT_FENCE_FT=1 (with PS3_FTRACE): every fence Wait and Signal as instants of the frame trace, to name the waits
+ * of a frame (which job set, asked from where, released when and by which thread). Kind 32 = Wait (a = fence,
+ * b = return address), kind 33 right after it (a, b = the two return addresses above), kind 34 = Signal
+ * (a = fence, b = return address). Read with scripts\fence_waits.py. */
+namespace {
+bool fence_ft_on()
+{
+    static int s = -1;
+    if (s < 0) { const char* e = std::getenv("PORT_FENCE_FT"); s = (e && *e && *e != '0') ? 1 : 0; }
+    return s == 1 && PS3_FT_ON();
+}
+void fence_ft_wait(ppu_context* c)
+{
+    uint32_t lr[3] = { (uint32_t)c->lr, 0, 0 };
+    uint32_t sp = (uint32_t)c->gpr[1];
+    for (int d = 1; d < 3; d++) {
+        if (sp < 0x10000 || (sp & 3)) break;
+        const uint32_t up = vm_read32(sp + 4);
+        if (up <= sp || up - sp > 0x100000) break;
+        lr[d] = vm_read32(up + 0x14);
+        sp = up;
+    }
+    const uint64_t t = ps3_ft_now();
+    ps3_ft_span(32, (uint32_t)c->thread_id, (uint32_t)c->gpr[3], lr[0], t, t);
+    ps3_ft_span(33, (uint32_t)c->thread_id, lr[1], lr[2], t, t);
+}
+}   // namespace
+
 int port_hook_00639FDC(ppu_context* c)
 {
     fence_chain(c);
+    if (fence_ft_on()) fence_ft_wait(c);
     if (!diag_on()) return 0;
     const uint32_t obj = (uint32_t)c->gpr[3], ev = vm_read32(obj + 0xC);
     std::lock_guard<std::mutex> g(g_mu);
@@ -88,6 +118,7 @@ int port_hook_00639FDC(ppu_context* c)
 
 int port_hook_0063A3C4(ppu_context* c)
 {
+    if (fence_ft_on()) { const uint64_t t = ps3_ft_now(); ps3_ft_span(34, (uint32_t)c->thread_id, (uint32_t)c->gpr[3], (uint32_t)c->lr, t, t); }
     if (!diag_on()) return 0;
     const uint32_t obj = (uint32_t)c->gpr[3], ev = vm_read32(obj + 0xC);
     std::lock_guard<std::mutex> g(g_mu);
@@ -227,8 +258,102 @@ int port_hook_0063C1D4(ppu_context* c)
 }
 int port_hook_0063C2F4(ppu_context* c) { lock_log(c, 'R'); return 0; }
 
+/* Every render job block of the frame (renderer o: 0x1C0 bytes a job from [o+0x25E0], [o+0x5C0] jobs): the words the
+ * game's func_00680280 fills from +0x100, and the two 16-byte entries +0x180 / +0x184 point to. Study tool. */
+static void rj_dump(uint32_t o, const char* tag)
+{
+    const uint32_t sub = vm_read32(o + 0x5C0), base = vm_read32(o + 0x25E0);
+    std::fprintf(stderr, "[rj-dump] %s: %u jobs submitted, %u ended, chunk counter %u, parity %u, renderer 0x%08X\n", tag, sub,
+                 vm_read32(o + 0x2700), vm_read32(o + 0x2670), vm_read32(o + 0x2F2C), o);
+    for (uint32_t k = 0; k < sub && k < 64; k++) {
+        const uint32_t b = base + 0x1C0 * k;
+        char line[1024]; int n = std::snprintf(line, sizeof line, "[rj-dump] job %2u 0x%08X:", k, b);
+        for (uint32_t off = 0x100; off < 0x1C0 && n < 900; off += 4)
+            n += std::snprintf(line + n, sizeof line - n, "%s%08X", (off & 0xF) ? " " : "  ", vm_read32(b + off));
+        std::fprintf(stderr, "%s\n", line);
+        {   /* the job's list: its first twelve and last four entries */
+            const uint32_t lp = vm_read32(b + 0x110), cnt = vm_read32(b + 0x114), esz = cnt ? vm_read32(b + 0x10C) / cnt : 0;
+            if (lp >= 0x10000 && lp < 0xD0000000u && esz == 4) {
+                n = std::snprintf(line, sizeof line, "[rj-dump]    list 0x%08X (%u):", lp, cnt);
+                for (uint32_t w = 0; w < cnt && w < 12; w++) n += std::snprintf(line + n, sizeof line - n, " %08X", vm_read32(lp + 4 * w));
+                n += std::snprintf(line + n, sizeof line - n, " ...");
+                for (uint32_t w = cnt > 4 ? cnt - 4 : 0; w < cnt; w++) n += std::snprintf(line + n, sizeof line - n, " %08X", vm_read32(lp + 4 * w));
+                std::fprintf(stderr, "%s\n", line);
+            }
+        }
+        /* +0x17C, +0x180, +0x184: per bucket; +0x18C: 128 bytes per (bucket, view); +0x194: the job's word in the frame's
+         * command stream; +0x1A8: a word of the renderer. */
+        static const struct { uint32_t off, words; } ptrs[] = { { 0x17C, 16 }, { 0x180, 4 }, { 0x184, 4 }, { 0x18C, 32 }, { 0x194, 2 }, { 0x1A8, 4 } };
+        for (const auto& f : ptrs) {
+            const uint32_t p = vm_read32(b + f.off);
+            if (p < 0x10000 || p >= 0xD0000000u) continue;
+            n = std::snprintf(line, sizeof line, "[rj-dump]    +0x%03X -> 0x%08X:", f.off, p);
+            for (uint32_t w = 0; w < f.words && n < 900; w++)
+                n += std::snprintf(line + n, sizeof line - n, "%s%08X", (w & 3) ? " " : "  ", vm_read32(p + 4 * w));
+            std::fprintf(stderr, "%s\n", line);
+        }
+    }
+}
+
 int port_hook_0067DC64(ppu_context* c)
 {
+    /* PORT_RJ_SPLIT experiment: a frame whose jobs never all end is reported once, with what the renderer holds
+     * (jobs submitted and ended, the free records of the job-record pool, the blocks of the frame's jobs). */
+    /* PORT_RJ_WATCH=1 (study only: it waits for the jobs here, in 100 us sleeps). It also logs each new maximum of the
+     * frame's command chunks ([o+0x2670], the renderer holds [o+0x2684]): a split job starts a chunk of its own. */
+    static int split = -1;
+    if (split < 0) { const char* e = std::getenv("PORT_RJ_WATCH"); split = (e && std::atoi(e) > 0) ? 1 : 0; }
+    /* PORT_RJ_DUMP=<n>: the first two frames with n render jobs or more, once their jobs have all ended: every job block. */
+    static int dump_min = -1;
+    static std::atomic<int> dumped{0};
+    if (dump_min < 0) { const char* e = std::getenv("PORT_RJ_DUMP"); dump_min = e ? std::atoi(e) : 0; }
+    if (split) {
+        const uint32_t o = (uint32_t)c->gpr[3];
+        const auto t0 = std::chrono::steady_clock::now();
+        static std::atomic<int> told{0};
+        bool stuck = false;
+        while ((int32_t)rd32_live(o + 0x2700) < (int32_t)rd32_live(o + 0x5C0)) {
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+            if (std::chrono::steady_clock::now() - t0 > std::chrono::seconds(3)) {
+                if (told.fetch_add(1) == 0) {
+                    const uint32_t sub = vm_read32(o + 0x5C0), done = vm_read32(o + 0x2700), base = vm_read32(o + 0x25E0);
+                    const uint32_t pool = vm_read32(0x012EC2F8);
+                    std::fprintf(stderr, "[rj-split] STUCK: %u jobs submitted, %u ended; chunk counter %u; record pool 0x%08X free %u; current set 0x%08X\n",
+                                 sub, done, vm_read32(o + 0x2670), pool, pool ? vm_read32(pool + 4) : 0, vm_read32(o + 0x2604));
+                    for (uint32_t k = 0; k < sub && k < 64; k++) {
+                        const uint32_t b = base + 0x1C0 * k;
+                        std::fprintf(stderr, "[rj-split]   job %2u block 0x%08X chunk %u list 0x%08X size %u count %u flags 0x%08X line 0x%08X\n",
+                                     k, b, vm_read32(b + 0x108), vm_read32(b + 0x110), vm_read32(b + 0x10C), vm_read32(b + 0x114),
+                                     vm_read32(b + 0x174), vm_read32(b + 0x118));
+                    }
+                    rj_dump(o, "stuck");
+                }
+                stuck = true;
+                break;
+            }
+        }
+        if (!stuck && dump_min > 0 && (int)vm_read32(o + 0x5C0) >= dump_min && dumped.fetch_add(1) < 2) rj_dump(o, "frame");
+        if (!stuck) {
+            static std::atomic<uint32_t> chunk_max{0};
+            const uint32_t used = vm_read32(o + 0x2670);
+            uint32_t was = chunk_max.load();
+            if (used > was + 15 && chunk_max.compare_exchange_strong(was, used))
+                std::fprintf(stderr, "[rj-watch] %u command chunks in a frame so far (%u jobs; the renderer holds %u)\n",
+                             used, vm_read32(o + 0x5C0), vm_read32(o + 0x2684));
+        }
+        return 0;
+    }
+    if (dump_min > 0) {
+        const uint32_t o = (uint32_t)c->gpr[3];
+        if ((int)vm_read32(o + 0x5C0) >= dump_min && dumped.load() < 2) {
+            const auto t0 = std::chrono::steady_clock::now();
+            while ((int32_t)rd32_live(o + 0x2700) < (int32_t)rd32_live(o + 0x5C0) &&
+                   std::chrono::steady_clock::now() - t0 < std::chrono::seconds(1))
+                std::this_thread::sleep_for(std::chrono::microseconds(100));
+            if (dumped.fetch_add(1) < 2) rj_dump(o, "frame");
+        }
+        return 0;
+    }
     if (wait_fast_on()) {
         const uint32_t o = (uint32_t)c->gpr[3];
         prewait([o] { return rd32_live(o + 0x2700) == rd32_live(o + 0x5C0); });
@@ -247,10 +372,34 @@ int port_hook_00E9B9DC(ppu_context* c)
 {
     static int fix = -1;
     if (fix < 0) { const char* e = std::getenv("PORT_FENCE_FIX"); fix = (e && *e == '0') ? 0 : 1; }
+    if ((c->gpr[4] & 0xFF) != 0 && fence_ft_on()) {   /* kind 37 = an Event is signalled (a = event, b = return address) */
+        const uint64_t t = ps3_ft_now(); ps3_ft_span(37, (uint32_t)c->thread_id, (uint32_t)c->gpr[3], (uint32_t)c->lr, t, t);
+    }
     if (!fix || (c->gpr[4] & 0xFF) == 0) return 0;
     std::atomic_thread_fence(std::memory_order_seq_cst);
     vm_write32((uint32_t)c->gpr[3] + 0xC, 0);
     return 1;
+}
+
+/* Event Wait (func_00E9B97C, the function every wait of the engine ends in: a fence Wait calls it, and so do waits
+ * that are not fences). With PORT_FENCE_FT=1: kind 35 = the wait begins (a = event, b = return address), kind 36 right
+ * after it (a, b = the two return addresses above). */
+int port_hook_00E9B97C(ppu_context* c)
+{
+    if (!fence_ft_on()) return 0;
+    uint32_t lr[3] = { (uint32_t)c->lr, 0, 0 };
+    uint32_t sp = (uint32_t)c->gpr[1];
+    for (int d = 1; d < 3; d++) {
+        if (sp < 0x10000 || (sp & 3)) break;
+        const uint32_t up = vm_read32(sp + 4);
+        if (up <= sp || up - sp > 0x100000) break;
+        lr[d] = vm_read32(up + 0x14);
+        sp = up;
+    }
+    const uint64_t t = ps3_ft_now();
+    ps3_ft_span(35, (uint32_t)c->thread_id, (uint32_t)c->gpr[3], lr[0], t, t);
+    ps3_ft_span(36, (uint32_t)c->thread_id, lr[1], lr[2], t, t);
+    return 0;
 }
 
 /* PORT_RJ_LINK=<n>: who the render passes of a view call (study of 2026-12-08: can the second long renderablejob of the

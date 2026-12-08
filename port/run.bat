@@ -38,11 +38,20 @@ rem lane behind light jobs: last job end 40.3 -> 38.8 ms, frame -1.2 ms; Haight 
 rem of that night's changes. SPURS_NSPUS=5 + SPURS_MAXCONT=EvoDefault:5,EvoHigh:2 = the default of before, and
 rem still the default on a machine with fewer than 12 logical processors (measured on 16: on fewer the game's
 rem own threads would share cores).
+rem 2026-12-08 afternoon: EvoHigh:6 with the six lanes. The small jobs that come before the culling (EvoHigh, stage
+rem after stage until +10 ms of the frame) ran on 2 lanes; with PORT_FIFO_WAIT=3 the frame of that shot goes
+rem 39.3 -> 38.1 ms (three pairs: -1, -1, +0.9 ms). EvoDefault:6,EvoHigh:2 = before.
 set "PORT_BIGCPU=0"
 if %NUMBER_OF_PROCESSORS% GEQ 12 set "PORT_BIGCPU=1"
 if not defined SPURS_NSPUS if "%PORT_BIGCPU%"=="1" set "SPURS_NSPUS=6"
-if not defined SPURS_MAXCONT if "%PORT_BIGCPU%"=="1" set "SPURS_MAXCONT=EvoDefault:6,EvoHigh:2"
+if not defined SPURS_MAXCONT if "%PORT_BIGCPU%"=="1" set "SPURS_MAXCONT=EvoDefault:6,EvoHigh:6"
 if not defined SPURS_MAXCONT set "SPURS_MAXCONT=EvoDefault:5,EvoHigh:2"
+rem A render job whose element list has this many entries or more is submitted as two jobs, one per half of the list
+rem (port\job_order.cpp, hook on func_00680DD8). The two longest renderablejob of the main view (14-17 ms each, alone
+rem on their lanes at the end of the frame) become four of 7-9 ms: last job end 37.9 -> 33.6 / 34.4 ms, frame
+rem 38.1 -> 35.5 / 36.0 ms in the heavy shot of Interstate (27.4-28 FPS against 25.2-25.6). 0 = off (before 2026-12-08).
+rem PORT_RJ_SPLIT=200:3 = three jobs (no better: the FIFO drain then bounds the frame).
+if not defined PORT_RJ_SPLIT set "PORT_RJ_SPLIT=200"
 rem Checksums of the textures a frame binds again, on 3 helper threads (toolkit patch #110, same sums): render
 rem thread's recording 31 -> 26 ms in that shot. It did not show while the job chain bounded the frame; with the sixth
 rem lane it does (frame 39.6 -> 38.7 ms). 0 = on the render thread, as before 2026-12-08 (and on a small machine).
@@ -66,7 +75,9 @@ rem (toolkit default off). Race 2026-11-21: 16.7 / 11.3 / 12.6 FPS, the best run
 if not defined SPU_MFC_LOOKUP_CACHE set "SPU_MFC_LOOKUP_CACHE=1"
 rem Frame clock pause: 0 = the fixed Sleep(4) between FIFO drains (measured no slower than 1 =
 rem wake as soon as the FIFO has work, which looked a little worse in the race presentation).
-if not defined PORT_FIFO_WAIT set "PORT_FIFO_WAIT=0"
+rem 3 (default since 2026-12-08) = wake at the flip request and look at the FIFO every ms: the drain of the heaviest
+rem frames ends 1.5 ms sooner (37.3 -> 35.7-36.8 ms). 0 = before.
+if not defined PORT_FIFO_WAIT set "PORT_FIFO_WAIT=3"
 rem render_frame on a worker thread (toolkit patch #17). No gain when it was written (2026-11-21),
 rem but since the game side got faster the main thread waits ~9 ms a frame for the RSX to consume
 rem the previous frame (func_0085D1A0 polls the gcm "ref" register): race 2026-11-22

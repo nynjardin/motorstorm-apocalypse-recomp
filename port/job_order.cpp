@@ -21,6 +21,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 #ifdef PORT_V106
@@ -418,6 +419,91 @@ int port_hook_00636110(ppu_context* c)
         for (size_t i = 0; i < pos.size(); i++) std::fprintf(stderr, " %u:%08X=%.2f", pos[i], vm_read32(region + 0x180 * pos[i] + 0x1C), items[i].cost / 16000.0);
         std::fprintf(stderr, "\n");
     }
+    return 1;
+}
+
+/* PORT_RJ_SPLIT=<min>[:<parts>] (2026-12-08; run.bat sets 200, 0 or unset = off): one renderablejob per HALF of a long
+ * element list. A bucket of a render pass submits its job through renderer->vtable[+0xC0] = func_00680DD8(renderer,
+ * params, list flags, mode); params + 4 = the array of 32-bit element entries, + 8 = its size in bytes, + 0xC = its
+ * count (func_0060D750 builds them, func_00680280 copies them into the job's 0x1C0-byte block at +0x110, +0x10C,
+ * +0x114). In a heavy frame the two longest jobs of the main view (14 and 15 ms, alone on their lanes from +28 ms)
+ * end the frame. With a count of <min> or more and mode 0, the game's function is called <parts> times (2 by
+ * default, at most 8), each with a slice of the array: as many jobs, queued one after the other in the same set.
+ * Each job has its own chain of command chunks and its own word in the frame's command stream ([block + 0x194], where
+ * it writes a jump to its first chunk when it ends), so the slices are drawn one after the other, in the list's order.
+ * What changes: each job orders its own slice, so the draw order inside the bucket is no longer one sorted run.
+ * Measured on the heavy shot of Interstate (5120x1440 max, with PORT_FIFO_WAIT=3 and EvoHigh:6 on both sides): longest
+ * job 16.7 -> 9.3 ms, last job end 37.9 -> 33.6 / 34.4 ms, frame 38.1 -> 35.5 / 36.0 ms (the FIFO drain then bounds;
+ * three parts are no better). */
+namespace {
+int rj_split_min(int* parts)
+{
+    static int mn = -1, pt = 2;
+    if (mn < 0) {
+        const char* e = std::getenv("PORT_RJ_SPLIT");
+        int m = e ? std::atoi(e) : 0;
+        if (e) { const char* q = std::strchr(e, ':'); if (q) pt = std::atoi(q + 1); }
+        if (pt < 2) pt = 2;
+        if (pt > 8) pt = 8;
+        if (m < 0) m = 0;
+        if (m) std::fprintf(stderr, "[rj-split] lists of %d elements or more go to %d jobs\n", m, pt);
+        mn = m;
+    }
+    *parts = pt;
+    return mn;
+}
+}   // namespace
+
+int port_hook_00680DD8(ppu_context* c)
+{
+    static thread_local bool inside = false;
+    int parts = 2;
+    const int mn = rj_split_min(&parts);
+    if (!mn || inside || (int32_t)c->gpr[6] != 0) return 0;
+    const uint32_t p = (uint32_t)c->gpr[4];
+    const uint32_t arr = vm_read32(p + 4), size = vm_read32(p + 8), cnt = vm_read32(p + 0xC);
+    /* The renderer's job blocks are an array of [renderer + 0x5A4] entries (func_0067C6C0 takes the figure from its
+     * creation parameters); [renderer + 0x5C0] = the jobs submitted so far in this frame. Never go past it. */
+    const uint32_t rd = (uint32_t)c->gpr[3], cap = vm_read32(rd + 0x5A4), idx = vm_read32(rd + 0x5C0);
+    static std::atomic<uint32_t> max_idx{0};
+    uint32_t seen = max_idx.load(std::memory_order_relaxed);
+    if (idx + 1 > seen && max_idx.compare_exchange_strong(seen, idx + 1) && ((idx + 1) % 4 == 0 || idx + 1 >= cap))
+        std::fprintf(stderr, "[rj-split] %u render jobs in a frame so far (the renderer holds %u)\n", idx + 1, cap);
+    if (cnt < (uint32_t)mn || size != cnt * 4 || cnt < (uint32_t)parts * 2) return 0;
+    /* Only the call of func_0060D750 (a bucket's list of 32-bit entries "element index << 19 | lod << 16 | key"): the
+     * one caller whose lists were read and whose halves were checked. */
+    if ((uint32_t)c->lr != 0x0060D9E4u || (arr & 0xF)) return 0;
+    if (idx + (uint32_t)parts + 2 > cap) {
+        static std::atomic<int> nfull{0};
+        if (nfull.fetch_add(1) < 5) std::fprintf(stderr, "[rj-split] no room to split: job %u of %u\n", idx, cap);
+        return 0;
+    }
+    const uint64_t r3 = c->gpr[3], r4 = c->gpr[4], r5 = c->gpr[5], r6 = c->gpr[6];
+    static std::atomic<int> nlog{0};
+    if (nlog.fetch_add(1) < 12)
+        std::fprintf(stderr, "[rj-split] list of %u elements at 0x%08X (type %u, lr 0x%08X) -> %d jobs\n", cnt, arr, vm_read32(p), (uint32_t)c->lr, parts);
+    inside = true;
+    uint32_t done = 0;
+    for (int k = 0; k < parts; k++) {
+        /* Each cut falls on an address that is a multiple of PORT_RJ_SPLIT_ALIGN bytes (default 128, 0 = anywhere):
+         * the job moves its list in blocks of 16 bytes, and two halves that met inside a block broke each other when
+         * they ran at the same time (2026-12-08: a half ran twice as long and never published its output). */
+        static int align = -1;
+        if (align < 0) { const char* e = std::getenv("PORT_RJ_SPLIT_ALIGN"); align = e ? std::atoi(e) : 128; if (align < 0 || (align & 3)) align = 128; }
+        uint32_t n = (k == parts - 1) ? cnt - done : cnt / (uint32_t)parts;
+        if (align && k != parts - 1) {
+            const uint32_t end = (arr + 4 * (done + n)) / (uint32_t)align * (uint32_t)align;   // the cut, rounded down
+            n = end > arr + 4 * done ? (end - (arr + 4 * done)) / 4 : 0;
+            if (!n) continue;                                                                  // nothing left for this part
+        }
+        vm_write32(p + 4, arr + 4 * done); vm_write32(p + 8, 4 * n); vm_write32(p + 0xC, n);
+        c->gpr[3] = r3; c->gpr[4] = r4; c->gpr[5] = r5; c->gpr[6] = r6;
+        func_00680DD8(c);
+        DRAIN_TRAMPOLINE(c);
+        done += n;
+    }
+    inside = false;
+    vm_write32(p + 4, arr); vm_write32(p + 8, size); vm_write32(p + 0xC, cnt);
     return 1;
 }
 #endif

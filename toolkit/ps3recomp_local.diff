@@ -16584,7 +16584,7 @@ index 4b7df8c5..924c1651 100644
 +
  #endif /* PS3_LOG_H */
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index 84b7ac96..d5554e64 100644
+index 84b7ac96..2c74a01a 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
 @@ -13,6 +13,9 @@
@@ -16597,7 +16597,31 @@ index 84b7ac96..d5554e64 100644
  #include "spu_coherency.h" /* lock-line lock + PPU-write coherence bitmap */
  #include "spu_helpers.h"   /* spu_splat_u32 / spu_ls_read128 (SMC microstep) */
  #include "spu_lockstep.h"
-@@ -260,6 +263,22 @@ static uint64_t spu_float_mode_enter(void)
+@@ -233,6 +236,23 @@ void spu_stop(spu_context* ctx)
+      * A/B experiments (it makes the kernel terminate, which the game restarts). */
+     static int s_halt = -1;
+     if (s_halt < 0) s_halt = getenv("YDKJ_STOP_HALT") ? 1 : 0;
++    /* SPU_STOP_LOG=<code hex> (toolkit patch #137, study tool): the first 32 stops with that code, with the image, the
++     * host return address (the lifted fragment that stopped: resolve it with the exe's map), the job's stack pointer
++     * and link register. A job module's assertion is a stop the lifted code returns from: the job then ends without
++     * its last steps and nothing else says so. */
++    { static int s_code = -2, s_img = 0; static volatile long s_n = 0;
++      if (s_code == -2) { const char* e = getenv("SPU_STOP_LOG"); const char* c = e ? strchr(e, ':') : 0;   /* <code hex | any>[:<image>] */
++                          s_img = c ? atoi(c + 1) : 0;
++                          s_code = (e && *e) ? ((e[0] == 'a') ? 0x10000 : (int)strtoul(e, 0, 16)) : -1; }
++      if (s_code >= 0 && (s_code == 0x10000 || (int)ctx->stop_code == s_code) && (!s_img || ctx->image_id == s_img) &&
++          __atomic_add_fetch(&s_n, 1, __ATOMIC_RELAXED) <= 32)
++      {
++          const uint8_t* b = ctx->ls + ((ctx->gpr[84]._u32[0] + 0x108u) & 0x3FFFCu);   /* renderablejob: its block's chunk, size, list, count */
++          fprintf(stderr, "[spu-stop] code 0x%X image %d host ra %p r0=%05X r1=%05X r3=%08X r84=%08X  [r84+0x108]: %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X%c",
++                  ctx->stop_code, ctx->image_id, __builtin_return_address(0), ctx->gpr[0]._u32[0], ctx->gpr[1]._u32[0],
++                  ctx->gpr[3]._u32[0], ctx->gpr[84]._u32[0], b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11],
++                  b[12], b[13], b[14], b[15], 10);
++      } }
+     ctx->status = SPU_STATUS_STOPPED_BY_STOP;
+     if (s_halt) spu_halt(ctx);
+ }
+@@ -260,6 +280,22 @@ static uint64_t spu_float_mode_enter(void)
      if (v == SPU_FPCR_RZFZ) return ~0ull;   /* nested run: the outer one restores */
      __asm__ volatile("msr fpcr, %0" :: "r"((uint64_t)SPU_FPCR_RZFZ));
      return v;
@@ -16620,7 +16644,7 @@ index 84b7ac96..d5554e64 100644
  #else
      return ~0ull;
  #endif
-@@ -268,6 +287,8 @@ static void spu_float_mode_leave(uint64_t outer)
+@@ -268,6 +304,8 @@ static void spu_float_mode_leave(uint64_t outer)
  {
  #if defined(__aarch64__) && defined(__ARM_NEON) && !defined(SPU_SCALAR_HELPERS)
      if (outer != ~0ull) __asm__ volatile("msr fpcr, %0" :: "r"(outer));
@@ -16629,7 +16653,7 @@ index 84b7ac96..d5554e64 100644
  #else
      (void)outer;
  #endif
-@@ -338,6 +359,37 @@ int spu_run_with_halt(void (*entry)(spu_context*), spu_context* ctx)
+@@ -338,6 +376,37 @@ int spu_run_with_halt(void (*entry)(spu_context*), spu_context* ctx)
      case 2:
          /* A one-way guest stack reset invalidates every lifted host caller.
           * Re-enter its target with the same guest state on the driver stack. */
@@ -16667,7 +16691,7 @@ index 84b7ac96..d5554e64 100644
          ctx->host_depth = 0;
          g_spu_trampoline_fn = 0;
          spu_indirect_branch(ctx);
-@@ -410,6 +462,64 @@ static DWORD WINAPI spu_pcsample_thread(LPVOID p)
+@@ -410,6 +479,64 @@ static DWORD WINAPI spu_pcsample_thread(LPVOID p)
      }
  }
  
@@ -16732,7 +16756,7 @@ index 84b7ac96..d5554e64 100644
  /* Default-off memoization of the last virtual owner used by this host thread.
   * Engines remain registry-owned, not host-thread or physical-SPU-owned. A hit
   * borrows exactly the same pointer as the locked path; both require the owner
-@@ -469,6 +579,8 @@ static mfc_engine* mfc_for(spu_context* ctx)
+@@ -469,6 +596,8 @@ static mfc_engine* mfc_for(spu_context* ctx)
        if (!checked && !InterlockedExchange(&checked, 1)) {
            const char* e = getenv("SPU_PCSAMPLE");
            if (e) CreateThread(NULL, 0, spu_pcsample_thread, (LPVOID)(uintptr_t)(atoi(e) * 1000), 0, NULL);
@@ -16741,7 +16765,7 @@ index 84b7ac96..d5554e64 100644
        } }
      AcquireSRWLockShared(&s_mfc_claim_lock);
      for (spu_mfc_slot* slot = s_mfc_slots; slot; slot = slot->next) {
-@@ -576,6 +688,68 @@ volatile unsigned g_spu_putllc_sync_hit = 0;
+@@ -576,6 +705,68 @@ volatile unsigned g_spu_putllc_sync_hit = 0;
   * completion. Chosen above the context/descriptor we park near the top of LS. */
  #define SPU_JOB_RETURN_LS   0x3FF00u
  
@@ -16810,7 +16834,7 @@ index 84b7ac96..d5554e64 100644
  /* Returns 1 if `cmd` is an atomic line op and was handled here, else 0. */
  static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
  {
-@@ -598,6 +772,8 @@ static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
+@@ -598,6 +789,8 @@ static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
      uint8_t* ls  = &ctx->ls[lsa];
      uint8_t* mem = vm_base + ea;
  
@@ -16819,7 +16843,7 @@ index 84b7ac96..d5554e64 100644
      { static int s_t = -1; if (s_t < 0) s_t = getenv("SPU_POLLTRACE") ? 1 : 0;
        if (s_t) { static uint64_t s_n = 0; static uint32_t s_lastea = 0;
          if ((++s_n % 2000000) == 0 || ea != s_lastea) {
-@@ -844,10 +1020,10 @@ static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
+@@ -844,10 +1037,10 @@ static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
            if (b && (ea & ~127u) == (b & ~127u)) g_spu_putllc_sync_hit++; }
          spu_lockline_lock();
          if (ctx->resv_valid && ctx->resv_ea == ea &&
@@ -16832,7 +16856,7 @@ index 84b7ac96..d5554e64 100644
              /* A committing PUTLLC is a line write like any other, so every
               * PEER reservation on it is lost and its SPU takes SPU_EVENT_LR.
               * Silent, this is the same lost update the PPU half was added to
-@@ -932,6 +1108,7 @@ static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
+@@ -932,6 +1125,7 @@ static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
                        ctx->atomic_stat ? "FAIL" : "OK",
                        ctx->gpr[0]._u32[0] & SPU_LS_MASK, ea); }
          ctx->resv_valid = 0;                           /* reservation consumed */
@@ -16840,7 +16864,7 @@ index 84b7ac96..d5554e64 100644
          spu_lockline_unlock();
          if (ctx->atomic_stat == 0) {
              spu_taskset_line_committed(ea & ~127u);
-@@ -952,6 +1129,7 @@ static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
+@@ -952,6 +1146,7 @@ static int spu_mfc_atomic(spu_context* ctx, uint32_t cmd)
           * has already overwritten. */
          spu_coh_notify_write(ea);
          ctx->resv_valid = 0; ctx->atomic_stat = 2;   /* PUTLLUC complete */
@@ -16848,7 +16872,7 @@ index 84b7ac96..d5554e64 100644
          spu_lockline_unlock();
          spu_taskset_line_committed(ea & ~127u);
          if (g_spu_line_commit_hook) g_spu_line_commit_hook(ea & ~127u);
-@@ -976,11 +1154,35 @@ static int channel_is_mfc(uint32_t ch)
+@@ -976,11 +1171,35 @@ static int channel_is_mfc(uint32_t ch)
      }
  }
  
@@ -16884,7 +16908,7 @@ index 84b7ac96..d5554e64 100644
      /* SPU_CHHIST=1: which channels a job actually touches, and how often. A
       * worker that never issues an MFC command is either not being handed its
       * work descriptor or is waiting on a channel we never satisfy; the channel
-@@ -1010,8 +1212,13 @@ void spu_wrch(spu_context* ctx, uint32_t channel, u128 value)
+@@ -1010,8 +1229,13 @@ void spu_wrch(spu_context* ctx, uint32_t channel, u128 value)
      if (channel_is_mfc(channel)) {
          /* Atomic line ops (GETLLAR/PUTLLC/...) need real reservation semantics,
           * not the plain GET/PUT the DMA engine would do. */
@@ -16900,7 +16924,7 @@ index 84b7ac96..d5554e64 100644
          mfc_channel_write(mfc_for(ctx), ctx, channel, v);
          /* MFC tag-status-update EVENT producer (channel-stall milestone). Our
           * DMA completes synchronously, so the instant the program arms tag
-@@ -1252,6 +1459,10 @@ static void spu_ch_wait(spu_context* ctx, uint32_t channel, const char* op)
+@@ -1252,6 +1476,10 @@ static void spu_ch_wait(spu_context* ctx, uint32_t channel, const char* op)
   * ===========================================================================*/
  u128 spu_rdch(spu_context* ctx, uint32_t channel)
  {
@@ -16911,7 +16935,7 @@ index 84b7ac96..d5554e64 100644
      spu_honour_stop_request(ctx);
      { static int s_c = -1; if (s_c < 0) { const char* e = getenv("SPU_CHHIST"); s_c = e ? (atoi(e) > 0 ? atoi(e) : 2000) : 0; }
        if (s_c) { static unsigned long long r[128]; static unsigned long long n;
-@@ -1349,6 +1560,9 @@ u128 spu_rdch(spu_context* ctx, uint32_t channel)
+@@ -1349,6 +1577,9 @@ u128 spu_rdch(spu_context* ctx, uint32_t channel)
   * ===========================================================================*/
  uint32_t spu_rchcnt(spu_context* ctx, uint32_t channel)
  {
@@ -16921,7 +16945,7 @@ index 84b7ac96..d5554e64 100644
      spu_honour_stop_request(ctx);
      /* SPU_WHOPOLLS=<n>: rchcnt/park accounting PER SPU, printed every n calls
       * with the pc each SPU is sitting at.
-@@ -1840,6 +2054,7 @@ static void spu_dcache_shadow_stats(void)
+@@ -1840,6 +2071,7 @@ static void spu_dcache_shadow_stats(void)
  }
  spu_lifted_fn spu_lifted_lookup(const spu_context* ctx, uint32_t lsa)
  {
@@ -16929,7 +16953,7 @@ index 84b7ac96..d5554e64 100644
      const int mode = spu_dcache_mode();
      if (!mode || !ctx) return spu_lifted_lookup_full(ctx, lsa, NULL);
      spu_context* c = (spu_context*)ctx;
-@@ -2025,6 +2240,23 @@ static int spu_overlay_resident_verified(spu_context* ctx, unsigned slot)
+@@ -2025,6 +2257,23 @@ static int spu_overlay_resident_verified(spu_context* ctx, unsigned slot)
          for (unsigned i = 0; match && i < o->code_count; ++i)
              match = !memcmp(ctx->ls + o->code[i].lsa, o->code[i].bytes, o->code[i].size);
          *state = match ? SPU_OVERLAY_VERIFIED : SPU_OVERLAY_REJECTED;
@@ -16953,7 +16977,7 @@ index 84b7ac96..d5554e64 100644
      }
      return *state == SPU_OVERLAY_VERIFIED;
  }
-@@ -2213,6 +2445,12 @@ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint
+@@ -2213,6 +2462,12 @@ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint
          uint32_t base = ctx->resident_code[slot].lsa;
          uint32_t end = base + ctx->resident_code[slot].size;
          if (lsa < end && lsa + size > base) {
@@ -16966,7 +16990,7 @@ index 84b7ac96..d5554e64 100644
              if (lsa < base || ea != ctx->resident_code[slot].source_ea + (lsa - base)) {
                  ctx->resident_code[slot].image_id = 0;
                  spu_dcache_residency_changed(ctx);
-@@ -2684,6 +2922,546 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2684,6 +2939,546 @@ static int spu_smc_microstep(spu_context* ctx)
      return 0;
  }
  
@@ -17513,7 +17537,7 @@ index 84b7ac96..d5554e64 100644
  void spu_indirect_branch(spu_context* ctx)
  {
      /* Real SPU bi/bisl mask the target to the 256 KB local store; the high bits
-@@ -2692,6 +3470,29 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2692,6 +3487,29 @@ void spu_indirect_branch(spu_context* ctx)
       * and falls into branch-to-0. All lifted funcs live below SPU_LS_SIZE, so
       * masking is a no-op for already-valid targets. */
      ctx->pc &= SPU_LS_MASK;
@@ -17543,7 +17567,7 @@ index 84b7ac96..d5554e64 100644
      /* Interrupt-return register restore (see spu_drain.c spu_irq_regs_save):
       * the WWS handler's save/restore shim lives at unlifted top-of-LS, so we
       * enforce the preserve-all-registers hardware contract here -- the first
-@@ -2857,7 +3658,8 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2857,7 +3675,8 @@ void spu_indirect_branch(spu_context* ctx)
          if (ti) ctx->resident_task = ti;
      }
      /* Use the same ownership order as the interpreter's rejoin probe. */
