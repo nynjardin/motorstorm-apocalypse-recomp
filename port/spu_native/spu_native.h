@@ -971,3 +971,422 @@ static void nk_pvs_vol_end(spu_context* ctx)
     }
     if (bad) NK_ADD(nk_vol_st.cmp_bad, 1); else NK_ADD(nk_vol_st.cmp_ok, 1);
 }
+
+/* ===================================================================================================================
+ * pvs_fr / pvs_sv / pvs_sw: the three SPHERE STAGES of pvsjob as whole functions (2026-12-09).
+ *
+ * Stage functions 0x9070, 0x91C0 and 0x94D0 (P = r3, the block pvs_occ and pvs_vol read) test the bounding spheres of a list
+ * of objects against planes and compact the list. Each is made of two calls:
+ *   0x7BD8 (pvs_cull above): one plane against every group of 4 spheres of the list, counts[] += (distance > radius);
+ *   0x7D68: partition(n, in, out, counts, counter, threshold, mode): one object at a time, out[K] = in[i] always, then
+ *           K += keep with keep = 1 - ((((count == t) & ~m12) | ((count > t) & m12)) ^ m13) & 1, m12 / m13 = the quadwords at
+ *           0xB7C0 / 0xB800 + 16 * mode; the counter word += n - K; r3 = K, and in its three other words the same sum made
+ *           with the neighbouring words of counts[] (rotated inside their quadword), of the threshold and of the masks.
+ *   0x9070 (pvs_fr): the 6 planes at [P+0x60] + 352 in one chain; partition(threshold 0, mode 1, counter [P+0x80] + 4).
+ *   0x91C0 (pvs_sv): for each of the [P+0xA0] volumes V = B + 0x4800 * byte(B + 0x4A0C) + 0x120 * (v & 63), B = [P+0x14], while
+ *           objects are left: its [V+0x110] planes, then partition(threshold = the quadword at V+0x110, mode 0, counter
+ *           [P+0x80]); the output list [P+0x40] is the next volume's input.
+ *   0x94D0 (pvs_sw): the same over the [P+0xC0] volumes V = [P+0x90] + 2304 + 288 v.
+ * On the heaviest circuit (Vertigo, 2026-12-09) 0x91C0 alone made 86 % of the pvs_cull calls: ~230 calls of 15 groups and ~38
+ * partitions a stage call, each through the lifted glue; the longest pvsjob of the frame spent half of its 7.5 ms there.
+ *
+ * The kernel: the spheres of the list are read ONCE into four arrays (they follow the list when it is compacted); a volume is
+ * then 8 spheres a vector against all its planes, the counts written to the LS as the calls would have left them (every group
+ * of 4, the lanes past the end of the list included: they are read through the list words that lie there, as the lifted code
+ * does), and a plain loop for the partition. Same operations as pvs_cull on every lane whose sphere and planes are finite and
+ * below 1e18 in magnitude (no NaN can come out and the compare is the host's ordered one); a block of 8 with any other value
+ * goes through the runtime's own helpers by groups of 4, exactly as pvs_cull does, and a distance that comes out a NaN with a
+ * payload makes the whole stage refuse (what it wrote is put back, the lifted stage runs: see pvs_cull). Refused before
+ * anything is written: misaligned, out-of-range or overlapping blocks, n = 0 or > 4096, no volume, LS watches armed, shuffle
+ * constants of pvs_cull not the expected ones.
+ * Registers: r3 = the last partition's four sums; r0, r1 and r80+ are restored by the lifted stage, so they are left alone;
+ * the stage's stack frame (the callee-saved registers stored below the stack pointer) is written as the lifted code does.
+ * =================================================================================================================== */
+#define NK_SS_MAXN 4096
+#define NK_SS_MAXPL 32
+typedef struct {
+    float x[NK_SS_MAXN + 16], y[NK_SS_MAXN + 16], z[NK_SS_MAXN + 16], r[NK_SS_MAXN + 16];
+    uint32_t c[NK_SS_MAXN + 16];                              /* the counts of the last chain, as in the LS */
+    uint8_t dirty[NK_SS_MAXN + 16];                           /* a component that is not finite and below 1e18 */
+    uint8_t s_out[4 * NK_SS_MAXN + 64], s_cnt[4 * NK_SS_MAXN + 64], s_ctr[16];   /* what the stage overwrites, to put back on a refusal */
+} nk_ss_buf;
+static _Thread_local nk_ss_buf* nk_ss_b;
+
+typedef struct {
+    uint8_t* ls; nk_ss_buf* b;
+    uint32_t sph, cnt, in, out, ctr, n;                       /* sphere table, counts, lists, counter word (all LS addresses), objects left */
+    uint32_t o[4][2];                                         /* what the stage writes: counts, list, counter quadword, stack frame */
+    uint32_t nq0;
+    int saved, counts_valid;
+    __m128i m12, m13;
+    uint32_t kv[4];
+    unsigned long long tests;
+} nk_ss;
+typedef struct { unsigned calls, native; unsigned long long objs, tests; } nk_ss_tl;
+
+static inline int nk_ss_hits(const nk_ss* s, uint32_t a0, uint32_t a1)
+{
+    return nk_ovl(a0, a1, s->o[0][0], s->o[0][1]) || nk_ovl(a0, a1, s->o[1][0], s->o[1][1]) ||
+           nk_ovl(a0, a1, s->o[2][0], s->o[2][1]) || nk_ovl(a0, a1, s->o[3][0], s->o[3][1]);
+}
+
+/* the spheres of the list entries i0 .. i1-1 (read through the list in the LS, like the lifted code) */
+static inline int nk_ss_gather(nk_ss* s, uint32_t i0, uint32_t i1)
+{
+    nk_ss_buf* const b = s->b;
+    const uint32_t M = SPU_LS_MASK & ~0xFu;
+    const __m128 absq = _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF)), bnd = _mm_set1_ps(1e18f);
+    for (uint32_t i = i0; i < i1; i++) {
+        const uint32_t a = (s->sph + (nk_rd32(s->ls, s->in + 4u * i) << 4)) & M;
+        if (__builtin_expect(nk_ss_hits(s, a, a + 16u), 0)) return NKR_OVERLAP;
+        const __m128 q = _mm_castsi128_ps(nk_ldi(s->ls, a));
+        float t[4];
+        _mm_storeu_ps(t, q);
+        memcpy(&b->x[i], &t[0], 4); memcpy(&b->y[i], &t[1], 4); memcpy(&b->z[i], &t[2], 4); memcpy(&b->r[i], &t[3], 4);
+        b->dirty[i] = (uint8_t)(_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(q, absq), bnd)) != 15);
+    }
+    return NKR_OK;
+}
+
+static inline void nk_ss_save(nk_ss* s)
+{
+    if (s->saved) return;
+    memcpy(s->b->s_out, s->ls + s->out, 16u * s->nq0);
+    memcpy(s->b->s_cnt, s->ls + s->cnt, 16u * s->nq0);
+    memcpy(s->b->s_ctr, s->ls + (s->ctr & ~15u), 16);
+    s->saved = 1;
+}
+static inline int nk_ss_undo(nk_ss* s, int rc)
+{
+    if (s->saved) {
+        memcpy(s->ls + s->out, s->b->s_out, 16u * s->nq0);
+        memcpy(s->ls + s->cnt, s->b->s_cnt, 16u * s->nq0);
+        memcpy(s->ls + (s->ctr & ~15u), s->b->s_ctr, 16);
+    }
+    return rc;
+}
+
+/* P, the stack pointer and what every stage reads of them; the spheres of the whole list. frame = bytes the stage stores below
+ * the stack pointer; ctr_add / mode = what the stage gives the partition. Nothing is written. */
+static inline int nk_ss_setup(nk_ss* s, uint8_t* ls, uint32_t P, uint32_t sp, uint32_t frame, uint32_t ctr_add, uint32_t mode)
+{
+    const uint32_t SZ = SPU_LS_MASK + 1u;
+    if (g_spu_ls_rdiag != 0 || g_spu_ls_wdiag != 0) return NKR_DIAG;
+    if ((P & 15u) || P > SZ - 0xD0u || (sp & 15u) || sp < frame || sp > SZ - 0x20u) return NKR_RANGE;
+    if (!nk_pvs_pat_ok(ls)) return NKR_PAT;
+    const uint32_t n = nk_rd32(ls, P), A = nk_rd32(ls, P + 0x10);
+    if (n < 1u) return NKR_RANGE;
+    if (n > NK_SS_MAXN) return NKR_BIG;
+    if ((A & 3u) || A > SZ - 0x40u) return NKR_RANGE;
+    const uint32_t nq = (n + 3u) >> 2, span = 16u * nq, ispan = 16u * (nq + 2u);      /* the lifted plane test reads the list two groups ahead */
+    s->ls = ls; s->n = n; s->nq0 = nq;
+    s->sph = nk_rd32(ls, A + 0x30); s->cnt = nk_rd32(ls, A + 0x3C);
+    s->in = nk_rd32(ls, P + 0x30); s->out = nk_rd32(ls, P + 0x40); s->ctr = nk_rd32(ls, P + 0x80) + ctr_add;
+    if ((s->cnt & 15u) || (s->in & 15u) || (s->out & 15u) || (s->ctr & 3u)) return NKR_RANGE;
+    if (s->cnt > SZ - span || s->in > SZ - ispan || s->out > SZ - ispan || s->ctr > SZ - 4u) return NKR_WRAP;
+    s->o[0][0] = s->cnt; s->o[0][1] = s->cnt + span;
+    s->o[1][0] = s->out; s->o[1][1] = s->out + span;
+    s->o[2][0] = s->ctr & ~15u; s->o[2][1] = s->o[2][0] + 16u;
+    s->o[3][0] = sp - frame; s->o[3][1] = sp + 0x20u;
+    for (int i = 0; i < 4; i++)
+        for (int j = i + 1; j < 4; j++)
+            if (nk_ovl(s->o[i][0], s->o[i][1], s->o[j][0], s->o[j][1])) return NKR_OVERLAP;
+    /* what the stage reads must be clear of what it writes (the output list is read in place from the second volume on) */
+    if (nk_ss_hits(s, P, P + 0xD0u) || nk_ss_hits(s, A + 0x30u, A + 0x40u) || nk_ss_hits(s, 0xB7C0u, 0xB8D0u)) return NKR_OVERLAP;
+    /* (the two groups the lifted plane test reads past the end of a list are not used: they only have to lie inside the LS) */
+    if (s->in != s->out && nk_ss_hits(s, s->in, s->in + span)) return NKR_OVERLAP;
+    s->m12 = nk_ldi(ls, 0xB7C0u + 16u * mode); s->m13 = nk_ldi(ls, 0xB800u + 16u * mode);
+    nk_ss_buf* b = nk_ss_b;
+    if (__builtin_expect(!b, 0)) {
+        b = nk_ss_b = (nk_ss_buf*)_mm_malloc(sizeof *b, 64);
+        if (!b) return NKR_RANGE;
+    }
+    s->b = b; s->saved = 0; s->counts_valid = 0; s->tests = 0;
+    s->kv[0] = s->kv[1] = s->kv[2] = s->kv[3] = 0;
+    return nk_ss_gather(s, 0, 4u * nq);
+}
+
+/* one chain of plane tests: the np planes at pbase + 16 j against the s->n objects left; counts[] in the LS */
+static inline int nk_ss_chain(nk_ss* s, uint32_t pbase, uint32_t np)
+{
+    uint8_t* const ls = s->ls; nk_ss_buf* const b = s->b;
+    const uint32_t SZ = SPU_LS_MASK + 1u;
+    const uint32_t nq = (s->n + 3u) >> 2, nl = 4u * nq, p0 = pbase & ~15u;
+    if (np > NK_SS_MAXPL) return NKR_RANGE;
+    if (pbase >= SZ || p0 + 16u * np > SZ) return NKR_WRAP;
+    if (nk_ss_hits(s, p0, p0 + 16u * np)) return NKR_OVERLAP;
+    float pt[NK_SS_MAXPL][4];
+    const __m128 absq = _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF)), bnd = _mm_set1_ps(1e18f);
+    __m128 pbad = _mm_setzero_ps();
+    for (uint32_t j = 0; j < np; j++) {
+        const __m128 q = _mm_castsi128_ps(nk_ldi(ls, pbase + 16u * j));
+        pbad = _mm_or_ps(pbad, _mm_cmpnlt_ps(_mm_and_ps(q, absq), bnd));
+        _mm_storeu_ps(pt[j], q);
+    }
+    const int pclean = !_mm_movemask_ps(pbad);
+    for (uint32_t i = nl; i < nl + 8u; i++) { b->x[i] = b->y[i] = b->z[i] = b->r[i] = 0.0f; b->dirty[i] = 0; }   /* the tail of the last block of 8 */
+    for (uint32_t k = 0; k < nl; k += 8) {
+        uint64_t dq;
+        memcpy(&dq, b->dirty + k, 8);
+        if (__builtin_expect(pclean && dq == 0, 1)) {
+            const __m256 X = _mm256_loadu_ps(b->x + k), Y = _mm256_loadu_ps(b->y + k), Z = _mm256_loadu_ps(b->z + k), R = _mm256_loadu_ps(b->r + k);
+            __m256i acc = _mm256_setzero_si256();
+            for (uint32_t j = 0; j < np; j++) {
+                const __m256 d = _mm256_add_ps(_mm256_fmadd_ps(Z, _mm256_broadcast_ss(&pt[j][2]),
+                                               _mm256_fmadd_ps(Y, _mm256_broadcast_ss(&pt[j][1]), _mm256_mul_ps(X, _mm256_broadcast_ss(&pt[j][0])))),
+                                               _mm256_broadcast_ss(&pt[j][3]));
+                acc = _mm256_sub_epi32(acc, _mm256_castps_si256(_mm256_cmp_ps(d, R, _CMP_GT_OQ)));
+            }
+            _mm256_storeu_si256((__m256i*)(b->c + k), acc);
+        } else {
+            for (uint32_t g = k; g < k + 8u && g < nl; g += 4) {                 /* pvs_cull's own arithmetic, group by group */
+                u128 vx, vy, vz, vr;
+                memcpy(&vx, b->x + g, 16); memcpy(&vy, b->y + g, 16); memcpy(&vz, b->z + g, 16); memcpy(&vr, b->r + g, 16);
+                __m128i acc = _mm_setzero_si128();
+                __m128 nan_acc = _mm_setzero_ps();
+                for (uint32_t j = 0; j < np; j++) {
+                    __m128i pl;
+                    memcpy(&pl, pt[j], 16);
+                    const u128 PX = nk_u(_mm_shuffle_epi32(pl, 0x00)), PY = nk_u(_mm_shuffle_epi32(pl, 0x55)),
+                               PZ = nk_u(_mm_shuffle_epi32(pl, 0xAA)), PW = nk_u(_mm_shuffle_epi32(pl, 0xFF));
+                    u128 t = spu_fm(vx, PX);
+                    t = spu_fma(vy, PY, t);
+                    t = spu_fma(vz, PZ, t);
+                    const u128 d = spu_fa(t, PW);
+                    const __m128 dps = _mm_castsi128_ps(nk_x(d));
+                    const __m128i canon = _mm_or_si128(_mm_cmpeq_epi32(nk_x(d), _mm_set1_epi32((int)0xFFC00000u)), _mm_cmpeq_epi32(nk_x(d), _mm_set1_epi32(0x7FFFFFFF)));
+                    nan_acc = _mm_or_ps(nan_acc, _mm_andnot_ps(_mm_castsi128_ps(canon), _mm_cmpunord_ps(dps, dps)));
+                    acc = _mm_sub_epi32(acc, nk_x(spu_fcgt(d, vr)));
+                }
+                if (__builtin_expect(_mm_movemask_ps(nan_acc) != 0, 0)) return NKR_NAN;
+                _mm_storeu_si128((__m128i*)(b->c + g), acc);
+            }
+        }
+    }
+    nk_ss_save(s);
+    for (uint32_t k = 0; k < nq; k++) nk_sti(ls, s->cnt + 16u * k, _mm_loadu_si128((const __m128i*)(b->c + 4u * k)));
+    s->counts_valid = 1;
+    s->tests += (unsigned long long)s->n * np;
+    return NKR_OK;
+}
+
+/* the partition of the s->n objects left by their counts: the list compacted into `out`, the spheres with it */
+static inline void nk_ss_part(nk_ss* s, __m128i thr)
+{
+    uint8_t* const ls = s->ls; nk_ss_buf* const b = s->b;
+    const uint32_t n = s->n;
+    nk_ss_save(s);
+    if (!s->counts_valid) {                                   /* no chain yet (a volume without a plane): the counts that lie in the LS */
+        const uint32_t nq = (n + 3u) >> 2;
+        for (uint32_t k = 0; k < nq; k++) _mm_storeu_si128((__m128i*)(b->c + 4u * k), nk_ldi(ls, s->cnt + 16u * k));
+        s->counts_valid = 1;
+    }
+    const __m128i m12 = s->m12, m13 = s->m13, one = _mm_set1_epi32(1);
+    __m128i kv = _mm_setzero_si128();
+    uint32_t K = 0;
+    for (uint32_t g = 0; g < n; g += 4) {
+        const uint32_t e = n - g < 4u ? n - g : 4u;
+        __m128i q = _mm_loadu_si128((const __m128i*)(b->c + g));
+        for (uint32_t p = 0; p < e; p++) {
+            const uint32_t i = g + p;
+            const __m128i sel = _mm_or_si128(_mm_andnot_si128(m12, _mm_cmpeq_epi32(q, thr)), _mm_and_si128(m12, _mm_cmpgt_epi32(q, thr)));
+            const __m128i keep = _mm_sub_epi32(one, _mm_and_si128(_mm_xor_si128(sel, m13), one));
+            uint32_t w;
+            memcpy(&w, ls + s->in + 4u * i, 4);
+            memcpy(ls + s->out + 4u * K, &w, 4);
+            b->x[K] = b->x[i]; b->y[K] = b->y[i]; b->z[K] = b->z[i]; b->r[K] = b->r[i]; b->dirty[K] = b->dirty[i];
+            kv = _mm_add_epi32(kv, keep);
+            K += (uint32_t)_mm_cvtsi128_si32(keep);
+            q = _mm_shuffle_epi32(q, 0x39);                   /* the next object's key first, its quadword's other words after it */
+        }
+    }
+    nk_wr32(ls, s->ctr, nk_rd32(ls, s->ctr) + (n - K));
+    _mm_storeu_si128((__m128i*)s->kv, kv);
+    s->n = K; s->in = s->out;
+}
+
+typedef struct { int16_t off; uint8_t reg; } nk_ss_slot;
+static inline void nk_ss_frame(const spu_context* ctx, uint8_t* ls, const nk_ss_slot* f, int nf)
+{
+    const uint32_t sp = ctx->gpr[1]._u32[0];
+    for (int i = 0; i < nf; i++) nk_sti(ls, sp + (uint32_t)(int32_t)f[i].off, nk_x(ctx->gpr[f[i].reg]));
+}
+
+/* 0x9070: the six planes of the view */
+static __attribute__((noinline)) int nk_fr_core(const spu_context* ctx, uint8_t* ls, uint32_t ret[4], nk_ss_tl* tl)
+{
+    static const nk_ss_slot fr[] = { { -0x10, 80 }, { -0x20, 81 }, { -0x30, 82 }, { 0x10, 0 }, { -0x50, 1 } };
+    const uint32_t P = ctx->gpr[3]._u32[0], SZ = SPU_LS_MASK + 1u;
+    nk_ss s;
+    int rc = nk_ss_setup(&s, ls, P, ctx->gpr[1]._u32[0], 0x50, 4, 1);
+    if (rc != NKR_OK) return rc;
+    const uint32_t n0 = s.n, PB = nk_rd32(ls, P + 0x60) + 352u;
+    if (PB >= SZ) return NKR_WRAP;
+    rc = nk_ss_chain(&s, PB, 6);
+    if (rc != NKR_OK) return nk_ss_undo(&s, rc);
+    nk_ss_part(&s, _mm_setzero_si128());
+    nk_ss_frame(ctx, ls, fr, 5);
+    memcpy(ret, s.kv, 16);
+    tl->objs += n0; tl->tests += s.tests;
+    return NKR_OK;
+}
+
+/* 0x91C0 (which = 0) and 0x94D0 (which = 1): the volumes one after the other */
+static inline int nk_sv_run(const spu_context* ctx, uint8_t* ls, uint32_t ret[4], nk_ss_tl* tl, int which)
+{
+    static const nk_ss_slot f0[] = { { -0x10, 80 }, { -0x20, 81 }, { -0x30, 82 }, { -0x40, 83 }, { -0x50, 84 }, { -0x60, 85 }, { -0x70, 86 },
+                                     { -0x80, 87 }, { -0x90, 88 }, { 0x10, 0 }, { -0xB0, 1 } };
+    static const nk_ss_slot f1[] = { { -0x10, 80 }, { -0x20, 81 }, { -0x30, 82 }, { -0x40, 83 }, { -0x50, 84 }, { -0x60, 85 }, { -0x70, 86 },
+                                     { 0x10, 0 }, { -0x90, 1 } };
+    const uint32_t P = ctx->gpr[3]._u32[0], SZ = SPU_LS_MASK + 1u;
+    if ((P & 15u) || P > SZ - 0xD0u) return NKR_RANGE;
+    const uint32_t m = nk_rd32(ls, P + (which ? 0xC0u : 0xA0u));
+    if (m == 0) return NKR_RANGE;                              /* the lifted stage: it only stores its frame and answers 0 */
+    nk_ss s;
+    int rc = nk_ss_setup(&s, ls, P, ctx->gpr[1]._u32[0], which ? 0x90 : 0xB0, 0, 0);
+    if (rc != NKR_OK) return rc;
+    const uint32_t n0 = s.n;
+    const uint32_t B = which ? nk_rd32(ls, P + 0x90) + 2304u : nk_rd32(ls, P + 0x14);
+    for (uint32_t v = 0;;) {
+        uint32_t V;
+        if (which) V = B + 288u * v;
+        else {
+            const uint32_t sa = B + 0x4A0Cu;
+            if (sa >= SZ || nk_ss_hits(&s, sa & ~15u, (sa & ~15u) + 16u)) return nk_ss_undo(&s, NKR_OVERLAP);
+            V = B + 0x4800u * ls[sa] + 0x120u * (v & 63u);
+        }
+        if ((V & 15u) || V > SZ - 0x120u) return nk_ss_undo(&s, NKR_RANGE);
+        if (nk_ss_hits(&s, V, V + 0x120u)) return nk_ss_undo(&s, NKR_OVERLAP);
+        const __m128i thr = nk_ldi(ls, V + 0x110u);
+        const uint32_t np = (uint32_t)_mm_cvtsi128_si32(thr);
+        if (np > 17u) return nk_ss_undo(&s, NKR_RANGE);
+        if (np) {
+            rc = nk_ss_chain(&s, V, np);
+            if (rc != NKR_OK) return nk_ss_undo(&s, rc);
+        }
+        nk_ss_part(&s, thr);
+        v++;
+        if (v >= m || s.n == 0) break;
+        rc = nk_ss_gather(&s, s.n, (s.n + 3u) & ~3u);          /* the lanes past the end of the shorter list: what lies there now */
+        if (rc != NKR_OK) return nk_ss_undo(&s, rc);
+    }
+    if (which) nk_ss_frame(ctx, ls, f1, 9); else nk_ss_frame(ctx, ls, f0, 11);
+    memcpy(ret, s.kv, 16);
+    tl->objs += n0; tl->tests += s.tests;
+    return NKR_OK;
+}
+static __attribute__((noinline)) int nk_sv_core(const spu_context* ctx, uint8_t* ls, uint32_t ret[4], nk_ss_tl* tl) { return nk_sv_run(ctx, ls, ret, tl, 0); }
+static __attribute__((noinline)) int nk_sw_core(const spu_context* ctx, uint8_t* ls, uint32_t ret[4], nk_ss_tl* tl) { return nk_sv_run(ctx, ls, ret, tl, 1); }
+
+/* the three stages share their statistics and their compare mode (id 0 = pvs_fr, 1 = pvs_sv, 2 = pvs_sw) */
+typedef int (*nk_ss_core_fn)(const spu_context*, uint8_t*, uint32_t*, nk_ss_tl*);
+typedef struct { uint8_t* ls; uint32_t ret[4]; int armed; u128 gpr[128]; unsigned long long t0, ticks_native; uint32_t n; } nk_ss_cmp;
+static const char* const nk_ss_name[3] = { "pvs_fr", "pvs_sv", "pvs_sw" };
+static nk_stats nk_ss_st[3];
+static unsigned long long nk_ss_tests[3];
+static _Thread_local nk_ss_tl nk_ss_t[3];
+static _Thread_local nk_ss_cmp nk_ss_c[3];
+static int nk_ss_atexit;
+static void nk_ss_print(void)
+{
+    for (int i = 0; i < 3; i++) {
+        nk_print_stats(nk_ss_name[i], &nk_ss_st[i]);
+        fprintf(stderr, "[spu-native]   %s: %llu object x plane tests\n", nk_ss_name[i], nk_ss_tests[i]);
+    }
+    fflush(stderr);
+}
+static __attribute__((noinline)) void nk_ss_flush(int id, nk_ss_tl* t)
+{
+    const unsigned before = NK_ADD(nk_ss_st[id].calls, t->calls);
+    NK_ADD(nk_ss_st[id].native, t->native); NK_ADD(nk_ss_st[id].quads, t->objs); NK_ADD(nk_ss_tests[id], t->tests);
+    if (((before + t->calls) >> 18) != (before >> 18)) nk_ss_print();
+    memset(t, 0, sizeof *t);
+}
+
+/* returns 1 = handled (the caller returns), 0 = run the lifted function, 2 = run it, then call nk_ss_end */
+static inline int nk_ss_begin(spu_context* ctx, int id, nk_ss_core_fn core)
+{
+    const int mode = nk_mode();
+    if (mode == 0) return 0;
+    if (__builtin_expect(ctx->int_enable && (ctx->event_status & ctx->event_mask), 0)) return 0;   /* an event is pending: the lifted code takes it */
+    if (__builtin_expect(!nk_ss_atexit, 0)) { nk_ss_atexit = 1; atexit(nk_ss_print); }
+    nk_ss_tl* const tl = &nk_ss_t[id];
+    uint32_t ret[4] = { 0, 0, 0, 0 };
+    if (mode == 1) {
+        const int rc = core(ctx, ctx->ls, ret, tl);
+        tl->calls++;
+        if (rc == NKR_OK) { tl->native++; for (int i = 0; i < 4; i++) ctx->gpr[3]._u32[i] = ret[i]; }
+        else NK_ADD(nk_ss_st[id].reason[rc], 1);
+        if (__builtin_expect(tl->calls >= 1024, 0)) nk_ss_flush(id, tl);
+        return rc == NKR_OK;
+    }
+    /* mode 2: the kernel on a copy of the LS, then the lifted function for real (the first PORT_SPU_FUSE_CMP calls) */
+    nk_ss_cmp* c = &nk_ss_c[id];
+    c->armed = 0;
+    const unsigned nc = NK_ADD(nk_ss_st[id].calls, 1) + 1;
+    if ((int)nc > nkf_cmp_limit()) return 0;
+    if (!c->ls) { c->ls = (uint8_t*)malloc(SPU_LS_SIZE); if (!c->ls) return 0; }
+    memcpy(c->ls, ctx->ls, SPU_LS_SIZE);
+    nk_ss_tl t2;
+    memset(&t2, 0, sizeof t2);
+    const unsigned long long t0 = __rdtsc();
+    const int rc = core(ctx, c->ls, ret, &t2);
+    c->ticks_native = __rdtsc() - t0;
+    if (rc != NKR_OK) {
+        NK_ADD(nk_ss_st[id].reason[rc], 1);
+        if (memcmp(c->ls, ctx->ls, SPU_LS_SIZE) != 0) {
+            static unsigned logged;
+            if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH %s: refused (reason %d) but the LS was written\n", nk_ss_name[id], rc);
+            NK_ADD(nk_ss_st[id].cmp_bad, 1);
+        }
+        return 0;
+    }
+    NK_ADD(nk_ss_st[id].quads, t2.objs); NK_ADD(nk_ss_tests[id], t2.tests);
+    memcpy(c->ret, ret, sizeof c->ret); memcpy(c->gpr, ctx->gpr, sizeof c->gpr); c->armed = 1; c->n = (uint32_t)t2.objs;
+    if (nc == (unsigned)nkf_cmp_limit() || (nc & 0xFFFu) == 0) nk_ss_print();
+    c->t0 = __rdtsc();
+    return 2;
+}
+
+static inline void nk_ss_end(spu_context* ctx, int id)
+{
+    nk_ss_cmp* c = &nk_ss_c[id];
+    if (!c->armed) return;
+    c->armed = 0;
+    const unsigned long long lifted_ticks = __rdtsc() - c->t0;
+    if (g_spu_trampoline_fn) { NK_ADD(nk_ss_st[id].cmp_skipped, 1); return; }    /* the lifted stage left through an interrupt: not finished */
+    NK_ADD(nk_ss_st[id].timed_calls, 1); NK_ADD(nk_ss_st[id].timed_quads, (unsigned long long)c->n);
+    NK_ADD(nk_ss_st[id].ticks_native, c->ticks_native); NK_ADD(nk_ss_st[id].ticks_lifted, lifted_ticks);
+    int bad = 0;
+    static unsigned logged;
+    if (memcmp(ctx->ls, c->ls, SPU_LS_SIZE) != 0) {
+        bad = 1;
+        for (uint32_t i = 0; i < SPU_LS_SIZE; i++)
+            if (ctx->ls[i] != c->ls[i]) {
+                if (NK_ADD(logged, 1) < 12)
+                    fprintf(stderr, "[spu-native] MISMATCH %s: LS %05X lifted %02X native %02X (P %05X, sp %05X, n %u)\n", nk_ss_name[id], i, ctx->ls[i], c->ls[i],
+                            c->gpr[3]._u32[0], c->gpr[1]._u32[0], c->n);
+                break;
+            }
+    }
+    for (int i = 0; i < 4; i++)
+        if (ctx->gpr[3]._u32[i] != c->ret[i]) {
+            if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH %s: r3 word %d lifted %u native %u\n", nk_ss_name[id], i, ctx->gpr[3]._u32[i], c->ret[i]);
+            bad = 1;
+        }
+    for (int r = 0; r < 128; r++) {
+        if (r >= 2 && r < 80) continue;
+        if (memcmp(&ctx->gpr[r], &c->gpr[r], 16) != 0) {
+            if (NK_ADD(logged, 1) < 12) fprintf(stderr, "[spu-native] MISMATCH %s: r%d changed by the lifted function\n", nk_ss_name[id], r);
+            bad = 1;
+        }
+    }
+    if (bad) NK_ADD(nk_ss_st[id].cmp_bad, 1); else NK_ADD(nk_ss_st[id].cmp_ok, 1);
+}
+
+static int nk_pvs_fr_begin(spu_context* ctx) { return nk_ss_begin(ctx, 0, nk_fr_core); }
+static void nk_pvs_fr_end(spu_context* ctx) { nk_ss_end(ctx, 0); }
+static int nk_pvs_sv_begin(spu_context* ctx) { return nk_ss_begin(ctx, 1, nk_sv_core); }
+static void nk_pvs_sv_end(spu_context* ctx) { nk_ss_end(ctx, 1); }
+static int nk_pvs_sw_begin(spu_context* ctx) { return nk_ss_begin(ctx, 2, nk_sw_core); }
+static void nk_pvs_sw_end(spu_context* ctx) { nk_ss_end(ctx, 2); }

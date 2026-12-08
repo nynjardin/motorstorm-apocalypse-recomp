@@ -422,8 +422,8 @@ int port_hook_00636110(ppu_context* c)
     return 1;
 }
 
-/* PORT_RJ_SPLIT=<min>[:<parts>] (2026-12-08; run.bat sets 200, 0 or unset = off): one renderablejob per HALF of a long
- * element list. A bucket of a render pass submits its job through renderer->vtable[+0xC0] = func_00680DD8(renderer,
+/* PORT_RJ_SPLIT=<min>[:<parts>[:<piece>]] (2026-12-08; run.bat sets 200, 0 or unset = off): one renderablejob per HALF
+ * of a long element list (<parts> = so many jobs a list; with <piece>, jobs of about <piece> elements, 2 to <parts>). A bucket of a render pass submits its job through renderer->vtable[+0xC0] = func_00680DD8(renderer,
  * params, list flags, mode); params + 4 = the array of 32-bit element entries, + 8 = its size in bytes, + 0xC = its
  * count (func_0060D750 builds them, func_00680280 copies them into the job's 0x1C0-byte block at +0x110, +0x10C,
  * +0x114). In a heavy frame the two longest jobs of the main view (14 and 15 ms, alone on their lanes from +28 ms)
@@ -436,20 +436,25 @@ int port_hook_00636110(ppu_context* c)
  * job 16.7 -> 9.3 ms, last job end 37.9 -> 33.6 / 34.4 ms, frame 38.1 -> 35.5 / 36.0 ms (the FIFO drain then bounds;
  * three parts are no better). */
 namespace {
-int rj_split_min(int* parts)
+int rj_split_min(int* parts, int* piece)
 {
-    static int mn = -1, pt = 2;
+    static int mn = -1, pt = 2, pc = 0;
     if (mn < 0) {
         const char* e = std::getenv("PORT_RJ_SPLIT");
         int m = e ? std::atoi(e) : 0;
-        if (e) { const char* q = std::strchr(e, ':'); if (q) pt = std::atoi(q + 1); }
+        if (e) {
+            const char* q = std::strchr(e, ':');
+            if (q) { pt = std::atoi(q + 1); q = std::strchr(q + 1, ':'); if (q) pc = std::atoi(q + 1); }
+        }
         if (pt < 2) pt = 2;
         if (pt > 8) pt = 8;
+        if (pc < 0) pc = 0;
         if (m < 0) m = 0;
-        if (m) std::fprintf(stderr, "[rj-split] lists of %d elements or more go to %d jobs\n", m, pt);
+        if (m && pc) std::fprintf(stderr, "[rj-split] lists of %d elements or more go to jobs of about %d elements (2 to %d jobs)\n", m, pc, pt);
+        else if (m) std::fprintf(stderr, "[rj-split] lists of %d elements or more go to %d jobs\n", m, pt);
         mn = m;
     }
-    *parts = pt;
+    *parts = pt; *piece = pc;
     return mn;
 }
 }   // namespace
@@ -457,8 +462,8 @@ int rj_split_min(int* parts)
 int port_hook_00680DD8(ppu_context* c)
 {
     static thread_local bool inside = false;
-    int parts = 2;
-    const int mn = rj_split_min(&parts);
+    int parts = 2, piece = 0;
+    const int mn = rj_split_min(&parts, &piece);
     if (!mn || inside || (int32_t)c->gpr[6] != 0) return 0;
     const uint32_t p = (uint32_t)c->gpr[4];
     const uint32_t arr = vm_read32(p + 4), size = vm_read32(p + 8), cnt = vm_read32(p + 0xC);
@@ -469,7 +474,10 @@ int port_hook_00680DD8(ppu_context* c)
     uint32_t seen = max_idx.load(std::memory_order_relaxed);
     if (idx + 1 > seen && max_idx.compare_exchange_strong(seen, idx + 1) && ((idx + 1) % 4 == 0 || idx + 1 >= cap))
         std::fprintf(stderr, "[rj-split] %u render jobs in a frame so far (the renderer holds %u)\n", idx + 1, cap);
-    if (cnt < (uint32_t)mn || size != cnt * 4 || cnt < (uint32_t)parts * 2) return 0;
+    if (cnt < (uint32_t)mn || size != cnt * 4) return 0;
+    /* <min>:<parts>:<piece> = jobs of about <piece> elements: as many as the list is long (2 at least, <parts> at most) */
+    if (piece) { const int want = (int)((cnt + (uint32_t)piece - 1) / (uint32_t)piece); parts = want < 2 ? 2 : want < parts ? want : parts; }
+    if (cnt < (uint32_t)parts * 2) return 0;
     /* Only the call of func_0060D750 (a bucket's list of 32-bit entries "element index << 19 | lod << 16 | key"): the
      * one caller whose lists were read and whose halves were checked. */
     if ((uint32_t)c->lr != 0x0060D9E4u || (arr & 0xF)) return 0;
