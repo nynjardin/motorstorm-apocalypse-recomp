@@ -2,8 +2,8 @@
 
     python heavy_samp.py <samp.txt> <tick.txt> <marks.txt> <series.csv> <out.txt> [--min-draws 12500] [--max-draws 0] [--tid-lines]
 
-The dump is a list of blocks: sample lines ("<rva>" or "<rva> <tid>") closed by "# <host tick ms>". The samples of a block are
-taken as evenly spread between the previous block's tick and its own. The series gives, for every second of the presentation,
+The dump is a list of blocks: a "# <host tick ms>" line FOLLOWED by the samples ("<rva>" or "<rva> <tid>") taken up to that
+tick. The samples of a block are taken as evenly spread between the previous block's tick and its own. The series gives, for every second of the presentation,
 the draws of the window title; the marks file gives the second (since the launch) at which the presentation began; the tick
 file the host tick at the launch (GetTickCount64, the same clock as the dump's). Samples whose time falls in a second with
 at least --min-draws draws (and at most --max-draws when given) are written to <out.txt> with the "# mod" / "# tid" lines,
@@ -43,8 +43,24 @@ def main():
                 return True
         return False
 
-    head, kept, total = [], 0, 0
-    block, prev_tick = [], None
+    # The runtime writes "# <tick> ms" and THEN the samples taken up to that tick (samp_rva_flush, ppu_loader.cpp): the
+    # samples that follow the line of tick T(k) were taken between T(k-1) and T(k). Until 2026-12-08 22 h this script read
+    # the line as the END of the samples above it, so every sample was placed one block (10 s) late and the "heavy" cut
+    # was the 10 s before each heavy shot (found with a trace of the same run: its per-second GPU waits match the
+    # profile's wait_for_gpu share exactly, 10 s apart).
+    kept, total = 0, 0
+    block, prev_tick, tick = [], None, None
+
+    def close_block():
+        nonlocal kept, total
+        if prev_tick is None or tick is None or not block:
+            return
+        n = len(block)
+        for i, s in enumerate(block):
+            total += 1
+            if is_heavy(prev_tick + (tick - prev_tick) * (i + 0.5) / n):
+                out.write(s + '\n'); kept += 1
+
     out = open(a.out, 'w')
     out.write('# 1 ms\n')       # lane_prof.py reads the samples AFTER a block line, samp_resolve.py the ones before
     for line in open(a.samp):
@@ -53,18 +69,13 @@ def main():
             out.write(line + '\n')
             continue
         if line.startswith('# ') and line.endswith(' ms'):
-            tick = int(line.split()[1])
-            if prev_tick is not None and block:
-                n = len(block)
-                for i, s in enumerate(block):
-                    total += 1
-                    if is_heavy(prev_tick + (tick - prev_tick) * (i + 0.5) / n):
-                        out.write(s + '\n'); kept += 1
-            prev_tick = tick
+            close_block()
+            prev_tick, tick = tick, int(line.split()[1])
             block = []
             continue
         if line:
             block.append(line)
+    close_block()
     out.write('# 2 ms\n')
     out.close()
     print('samples kept %d of %d' % (kept, total))
