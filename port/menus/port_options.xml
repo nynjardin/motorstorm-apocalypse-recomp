@@ -56,10 +56,11 @@
 				<Text string="$IfString(FE/Screens/PortVideo/items/PortSharpen/value=='port:set:PORT_SHARPEN=low',IfString(Language/CurrentLanguage=='French','FAIBLE','LOW'),IfString(FE/Screens/PortVideo/items/PortSharpen/value=='port:set:PORT_SHARPEN=medium',IfString(Language/CurrentLanguage=='French','MOYENNE','MEDIUM'),IfString(FE/Screens/PortVideo/items/PortSharpen/value=='port:set:PORT_SHARPEN=high',IfString(Language/CurrentLanguage=='French','FORTE','HIGH'),'')))" css_style="FontConReg_24pt_C_align,AlignMC" x="820px" y="0px" width="340px" height="40px" />
 			</Panel>
 			<Panel y="168px" height="46px">
-				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','ANTICRÉNELAGE FXAA','FXAA ANTI-ALIASING')" item_state="$FE/Screens/PortVideo/items/PortAa/item_state" selection_animation="MenuSelectionFlash" />
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','ANTICRÉNELAGE','ANTI-ALIASING')" item_state="$FE/Screens/PortVideo/items/PortAa/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortAa" donotconsume="true">
 					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_AA=off" />
-					<Entry lams="Generic::Toggles::On" value="port:set:PORT_AA=fxaa" />
+					<Entry string="FXAA" value="port:set:PORT_AA=fxaa" />
+					<Entry string="SMAA" value="port:set:PORT_AA=smaa" />
 				</List>
 			</Panel>
 			<Panel y="210px" height="46px">

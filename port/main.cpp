@@ -653,7 +653,8 @@ static DWORD WINAPI frame_clock(LPVOID)
      * picture is 16:9: the largest 16:9 size inside what is asked. Unset or 1280x720 = as before. */
     /* Picture options (docs/ecran-large.md "Options d'image"; toolkit patches #98, #99):
      *   PORT_ANISO=<2..16>   anisotropic filtering of the mipmapped textures (RSX_ANISO);
-     *   PORT_AA=fxaa         edge anti-aliasing of the scene, not of the interface (RSX_AA);
+     *   PORT_AA=fxaa|smaa    edge anti-aliasing of the scene, not of the interface (RSX_AA; smaa = SMAA 1x,
+     *                        toolkit patch #149, RSX_SMAA=low|medium|high|ultra its preset);
      *   PORT_SSAA=<0.5..3>   supersampling: the scene is computed that many times larger on each axis
      *                        than PORT_RES and reduced with a filter (the interface is not concerned);
      *                        under 1 it is a render scale: the scene is computed smaller and enlarged
