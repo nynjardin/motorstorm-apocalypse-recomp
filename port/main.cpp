@@ -686,6 +686,13 @@ static DWORD WINAPI frame_clock(LPVOID)
         const char* q = getenv("PORT_QUALITY");
         if (!(q && !strcmp(q, "max"))) _putenv_s("RSX_SHADOW_SCALE", "1");
     }
+    /* Grass tufts, smoke, dust and splashes at the full resolution (toolkit patch #151: the title draws them
+     * into a half-size buffer, the console too) also belong to "Everything at maximum" (user, 2026-12-11:
+     * "parfait les herbes comme ça"). RSX_HALF_FULL=0 turns it off. */
+    if (!getenv("RSX_HALF_FULL")) {
+        const char* q = getenv("PORT_QUALITY");
+        if (q && !strcmp(q, "max")) _putenv_s("RSX_HALF_FULL", "1");
+    }
     /* PORT_FPS_COUNTER=tl|tr: the frames per second on the picture, top left / top right (the
      * launcher's Display page; toolkit patch #104, RSX_FPS_OVERLAY). Unset = none. */
     if (const char* e = getenv("PORT_FPS_COUNTER"); e && *e && !getenv("RSX_FPS_OVERLAY")) _putenv_s("RSX_FPS_OVERLAY", e);
