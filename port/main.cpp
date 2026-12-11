@@ -206,22 +206,48 @@ extern "C" unsigned ppu_boot_frames_presented(void)
  * second, as the console's 60 Hz display did. Without it the menus ran at 100-170 FPS (the
  * display's refresh rate): their logic counts frames, so they scrolled several entries per
  * press and scripted input (PAD_FILE) landed at random. The wait is before the present, on the
- * frame clock: the guest's next flip waits behind it, which is what paces the title. */
+ * frame clock: the guest's next flip waits behind it, which is what paces the title.
+ * Above 60 (the launcher's 144 and "unlimited", 2026-12-11) the limit applies to the race only:
+ * PORT_MENU_FPS (default 60, 0 = no limit) holds everything else -- menus, the pause menu, the
+ * race presentation -- because a menu repeats a held direction every ~5 frames (at 240 FPS a
+ * tap moved several entries and START at the title was missed). "In the race" = the title's race
+ * clock (T_RACE_CLOCK, a float of seconds) moved during the last 0.25 s: it is 0 in the menus
+ * and stands still while the race is paused. */
+static int race_clock_running(void)
+{
+    static uint32_t last_bits;
+    static LARGE_INTEGER freq, moved;
+    if (!vm_base) return 0;
+    if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+    uint32_t v; memcpy(&v, vm_base + T_RACE_CLOCK, 4);
+    LARGE_INTEGER t; QueryPerformanceCounter(&t);
+    if (v != last_bits) { last_bits = v; if (v) moved = t; }
+    return moved.QuadPart && (double)(t.QuadPart - moved.QuadPart) < 0.25 * (double)freq.QuadPart;
+}
+
 static void frame_limit(void)
 {
-    static double period = -1.0;
+    static double period = -1.0, menu_period = 0.0;
     static LARGE_INTEGER freq, last;
     if (period < 0.0) {
         const char* e = getenv("PORT_MAX_FPS");
         const int n = e ? atoi(e) : 60;
         period = n > 0 ? 1.0 / n : 0.0;
+        e = getenv("PORT_MENU_FPS");
+        int m = e ? atoi(e) : 60;
+        if (m < 0) m = 0;
+        menu_period = m > 0 ? 1.0 / m : 0.0;
+        /* Outside the race never faster than in it: PORT_MAX_FPS=30 holds the menus at 30 too. */
+        if (period > 0.0 && (menu_period <= 0.0 || menu_period < period)) menu_period = period;
         QueryPerformanceFrequency(&freq); QueryPerformanceCounter(&last);
-        fprintf(stderr, "[port] PORT_MAX_FPS=%d%c", n, 10);
+        fprintf(stderr, "[port] PORT_MAX_FPS=%d, outside the race %d (PORT_MENU_FPS)%c", n,
+                menu_period > 0.0 ? (int)(1.0 / menu_period + 0.5) : 0, 10);
     }
-    if (period <= 0.0) return;
+    const double limit = (period == menu_period || race_clock_running()) ? period : menu_period;
+    if (limit <= 0.0) { QueryPerformanceCounter(&last); return; }
     for (;;) {
         LARGE_INTEGER t; QueryPerformanceCounter(&t);
-        const double left = period - (double)(t.QuadPart - last.QuadPart) / (double)freq.QuadPart;
+        const double left = limit - (double)(t.QuadPart - last.QuadPart) / (double)freq.QuadPart;
         if (left <= 0.0) break;
         if (left > 0.002) Sleep((DWORD)(left * 1000.0) - 1); else SwitchToThread();
     }

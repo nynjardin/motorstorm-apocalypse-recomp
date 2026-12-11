@@ -57,8 +57,13 @@ const TEXT = {
     window_help: "In full screen the picture keeps its shape (16:9): black bars on the sides of a wider screen.",
     window_custom: "Window",
     fps_title: "Frame rate",
-    fps30: "30 frames per second (as on PS3)",
-    fps60: "Up to 60 frames per second <em>(experimental)</em>",
+    fps_max: "Unlimited",
+    fps_help: [
+      "30 frames per second, as on PS3.",
+      "Up to 60 frames per second (experimental): the game keeps its normal speed.",
+      "Up to 144 frames per second in a race (experimental), as fast as the PC allows; the menus stay at 60.",
+      "In a race, no limit but the screen's refresh rate (experimental), as fast as the PC allows; the menus stay at 60.",
+    ],
     quality: "Distance quality",
     quality_max: "Maximum everywhere (experimental, powerful PC)",
     quality_game: "The game decides (as on PS3)",
@@ -175,8 +180,13 @@ const TEXT = {
     window_help: "En plein écran l'image garde ses proportions (16:9) : bandes noires sur les côtés d'un écran plus large.",
     window_custom: "Fenêtre",
     fps_title: "Images par seconde",
-    fps30: "30 images par seconde (comme sur PS3)",
-    fps60: "Jusqu'à 60 images par seconde <em>(expérimental)</em>",
+    fps_max: "Illimité",
+    fps_help: [
+      "30 images par seconde, comme sur PS3.",
+      "Jusqu'à 60 images par seconde (expérimental) : le jeu garde sa vitesse normale.",
+      "Jusqu'à 144 images par seconde en course (expérimental), aussi vite que le PC le permet ; les menus restent à 60.",
+      "En course, pas d'autre limite que la fréquence de l'écran (expérimental), aussi vite que le PC le permet ; les menus restent à 60.",
+    ],
     quality: "Qualité de distance",
     quality_max: "Tout au maximum (expérimental, machine musclée)",
     quality_game: "Le jeu décide (comme sur PS3)",
@@ -558,13 +568,20 @@ function showButtons() {
   $("local-test-note").hidden = !(settings.lan && settings.local_test);
 }
 
+// The frame-rate slider: its four stops, as the Rust side names them (main.rs, Settings::fps).
+const FPS_STOPS = ["", "60", "144", "max"];
+
+function showFpsHelp() {
+  $("fps-help").textContent = t("fps_help")[$("fps").value] ?? "";
+}
+
 function showSettings() {
   $("pseudo").value = settings.pseudo;
   $("game-lang").value = settings.game_lang;
   $("lan").checked = settings.lan;
   $("peers").value = settings.peers;
-  $("fps60").checked = settings.fps60;
-  $("fps30").checked = !settings.fps60;
+  $("fps").value = Math.max(0, FPS_STOPS.indexOf(settings.fps || ""));
+  showFpsHelp();
   for (const o of document.querySelectorAll("option[data-custom]")) o.remove();
   if (settings.window && ![...$("window").options].some((o) => o.value === settings.window)) {
     const o = document.createElement("option");      // a size written by hand in lanceur.json
@@ -630,7 +647,7 @@ function readPage() {
   settings.lan = $("lan").checked;
   settings.net_ip = $("net-ip").value;
   settings.peers = $("peers").value.trim();
-  settings.fps60 = $("fps60").checked;
+  settings.fps = FPS_STOPS[$("fps").value] ?? "";
   settings.window = $("window").value;
   settings.res = $("res").value;
   settings.quality = $("quality").value;
@@ -684,13 +701,14 @@ async function play(instance) {
 }
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps30", "fps60", "quality", "aniso", "aa", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad"])
+$("fps").addEventListener("input", showFpsHelp);
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad"])
   $(id).addEventListener("change", saveNow);
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).
 $("lang").addEventListener("change", async () => {
   if (await saveNow()) await refresh();
-  else { showLanguage(); showChecks(); showDev(); }   // not saved (e.g. a name to correct): the page changes all the same
+  else { showLanguage(); showFpsHelp(); showChecks(); showDev(); }   // not saved (e.g. a name to correct): the page changes all the same
 });
 $("dev-reset").addEventListener("click", () => {
   settings.dev = {};

@@ -123,8 +123,11 @@
           </label>
           <div class="field">
             <span data-i18n="fps_title">Frame rate</span>
-            <label class="check"><input type="radio" name="fps" id="fps30" value="30"> <span data-i18n="fps30">30 frames per second (as on PS3)</span></label>
-            <label class="check"><input type="radio" name="fps" id="fps60" value="60"> <span data-i18n-html="fps60">Up to 60 frames per second <em>(experimental)</em></span></label>
+            <div class="range">
+              <input type="range" id="fps" min="0" max="3" step="1" value="0">
+              <div class="ticks"><span>30</span><span>60</span><span>144</span><span data-i18n="fps_max">Unlimited</span></div>
+            </div>
+            <small id="fps-help"></small>
           </div>
           <label class="field">
             <span data-i18n="quality">Distance quality</span>

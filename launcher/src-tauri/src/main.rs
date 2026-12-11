@@ -81,7 +81,13 @@ struct Settings {
     net_ip: String,
     /// Addresses that also get the LAN search (a network without broadcast: VPN), comma separated.
     peers: String,
-    /// Up to 60 FPS (the title's real-time clock, interval 1); false = 30 FPS.
+    /// The frame-rate limit (the slider): "" = 30 FPS as on PS3; "60" = the title's real-time clock, one
+    /// frame per vblank; "144" = that clock without the title's limiter, at most 144 frames a second
+    /// (PORT_MAX_FPS); "max" = no limit but the screen's own refresh rate.
+    fps: String,
+    /// Before the slider (launchers before 0.7.0): "up to 60 FPS". Read from an old lanceur.json, moved into
+    /// `fps` by `load`, never written again.
+    #[serde(skip_serializing)]
     fps60: bool,
     /// The size the picture is rendered at, "<w>x<h>" (PORT_RES): Full HD by default, "1280x720" = as
     /// on a PS3. "" (a lanceur.json from before Full HD became the default) is read as the default.
@@ -147,6 +153,7 @@ impl Default for Settings {
             lan: true,
             net_ip: String::new(),
             peers: String::new(),
+            fps: String::new(),
             fps60: false,
             res: DEFAULT_RES.into(),
             window: String::new(),
@@ -213,6 +220,11 @@ impl Settings {
         old(!s.geo_cache, "GEO_CACHE", "0");
         old(s.game_log, "PORT_GAME_LOG", "1");
         (s.rsx_async, s.spu_async_pool, s.geo_cache, s.game_log) = (true, true, true, false);
+        // The "up to 60 FPS" choice of launchers before 0.7.0 becomes the slider's 60.
+        if s.fps60 && s.fps.is_empty() {
+            s.fps = "60".into();
+        }
+        s.fps60 = false;
         // "" was 1280x720, the default until 2026-11-30: it cannot be told from a choice, and becomes
         // the new default (1280x720 is now written out when chosen).
         if s.res.is_empty() {
@@ -318,6 +330,7 @@ impl Settings {
             || !["", "0.5", "0.67", "0.75", "1.5", "2"].contains(&self.ssaa.as_str())
             || !["", "off", "low", "medium", "high"].contains(&self.sharpen.as_str())
             || !["", "tl", "tr"].contains(&self.fps_counter.as_str())
+            || !["", "60", "144", "max"].contains(&self.fps.as_str())
             || !["", "ps", "xbox"].contains(&self.glyphs.as_str())
         {
             return Err(tr(fr, "Unexpected picture option.", "Option d'image inattendue.").into());
@@ -361,9 +374,23 @@ impl Settings {
         if instance >= 2 {
             set("PORT_INSTANCE", &instance.to_string());
         }
-        if self.fps60 {
+        // Above 30: the title's real-time clock (game speed follows the wall clock, docs/hle.md), one
+        // frame per vblank. Above 60: the title's own limiter off (GCM_SEMA_ACQUIRE=0) and the port's
+        // present limiter at 144 or off (PORT_MAX_FPS; the screen's refresh rate still applies).
+        if !self.fps.is_empty() {
             set("PORT_SIM_RT", "1");
             set("PORT_SIM_INTERVAL", "1");
+        }
+        match self.fps.as_str() {
+            "144" => {
+                set("GCM_SEMA_ACQUIRE", "0");
+                set("PORT_MAX_FPS", "144");
+            }
+            "max" => {
+                set("GCM_SEMA_ACQUIRE", "0");
+                set("PORT_MAX_FPS", "0");
+            }
+            _ => {}
         }
         if !self.res.is_empty() {
             set("PORT_RES", &self.res);

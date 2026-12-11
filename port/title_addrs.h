@@ -52,6 +52,8 @@
 #define T_SIM_DT_CLAMP      0x001B2644u         /* disc 0x001DA384: float 0.04, then double 0.04 at + 4 (func_001B2660) */
 #define T_SIM_SNAP_1        0x00DAC0C8u         /* disc 0x00EC8A80: low bound of the 1/30 s snap (func_00DAC0E0) */
 #define T_SIM_SNAP_2        0x00DAC408u         /* none on the disc: second copy of the snap in 1.06 (func_00DAC420) */
+#define T_RACE_CLOCK        0x01339CD4u         /* disc 0x014FC348: race seconds, float; func_006F404C (disc func_00739540) adds the frame's dt;
+                                                   0 in the menus, still while paused (main.cpp frame_limit) */
 
 /* NetGlobalData */
 #define T_NGD_NETMODE    0xD6Cu                 /* disc 0xC40 : LanOrWan word                     */
@@ -89,6 +91,7 @@
 #define T_SIM_DT_CLAMP      0x001DA384u
 #define T_SIM_SNAP_1        0x00EC8A80u
 #define T_SIM_SNAP_2        0u
+#define T_RACE_CLOCK        0x014FC348u
 
 #define T_PROFILE_MANAGER_CHAIN(rd, g) \
     ((((g) ? rd((g) + 0x29Cu) : 0u) ? rd(rd((g) + 0x29Cu) + 0x294u) : 0u) ? \
