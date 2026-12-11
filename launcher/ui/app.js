@@ -84,6 +84,10 @@ const TEXT = {
     aa_none: "None",
     aa_fxaa: "FXAA (smooths the edges)",
     aa_smaa: "SMAA (sharper edges, textures untouched)",
+    mblur: "Motion blur",
+    mblur_on: "On (as on the console)",
+    mblur_off: "Off",
+    mblur_help: "The game’s own motion blur: at speed the edges of the picture and the scenery close to the camera are blurred along the movement; the vehicles stay sharp. Also changed during the game (Options, PC Graphics).",
     framegen: "Frame generation",
     framegen_off: "Off",
     framegen_on: "AMD FSR (twice the pictures shown)",
@@ -207,6 +211,10 @@ const TEXT = {
     aa_none: "Aucun",
     aa_fxaa: "FXAA (adoucit les contours)",
     aa_smaa: "SMAA (contours plus nets, textures intactes)",
+    mblur: "Flou de mouvement",
+    mblur_on: "Oui (comme sur la console)",
+    mblur_off: "Non",
+    mblur_help: "Le flou de mouvement du jeu : en vitesse, les bords de l’image et le décor proche de la caméra sont flous dans le sens du mouvement ; les véhicules restent nets. Se change aussi en jeu (Options, Graphismes PC).",
     framegen: "Génération d’images",
     framegen_off: "Non",
     framegen_on: "AMD FSR (deux fois plus d’images affichées)",
@@ -610,6 +618,7 @@ function showSettings() {
   $("aniso").value = settings.aniso || "";
   $("aa").value = settings.aa || "";
   $("framegen").value = settings.framegen || "";
+  $("mblur").value = settings.motion_blur || "";
   $("ssaa").value = settings.ssaa || "";
   $("sharpen").value = settings.sharpen || "";
   $("movies").checked = settings.movies !== false;
@@ -654,6 +663,7 @@ function readPage() {
   settings.aniso = $("aniso").value;
   settings.aa = $("aa").value;
   settings.framegen = $("framegen").value;
+  settings.motion_blur = $("mblur").value;
   settings.ssaa = $("ssaa").value;
   settings.sharpen = $("sharpen").value;
   settings.movies = $("movies").checked;
@@ -702,7 +712,7 @@ async function play(instance) {
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
 $("fps").addEventListener("input", showFpsHelp);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "mblur", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad"])
   $(id).addEventListener("change", saveNow);
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).

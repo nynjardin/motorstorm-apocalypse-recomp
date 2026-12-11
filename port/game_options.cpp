@@ -10,8 +10,8 @@
  * (0x00F6C568: getter, setter). 1.06 addresses. Texts that start with "port:" are ours and never reach
  * the game:
  *   port:set:NAME=value  an option chosen. Kept; applied at once when it can be (PORT_WINDOW, PORT_AA,
- *                        PORT_FPS_COUNTER, PORT_PAD_GLYPHS), the others at the next start; every option that differs from
- *                        the launch is written to PORT_GAME_SETTINGS (Save\game_settings.ini in the
+ *                        PORT_FPS_COUNTER, PORT_PAD_GLYPHS, PORT_MOTION_BLUR), the others at the next start; every
+ *                        option that differs from the launch is written to PORT_GAME_SETTINGS (Save\game_settings.ini in the
  *                        player's folder: port/portable.cpp reads it before settings.ini, the launcher
  *                        takes it in and removes it). The value written back when the player leaves the
  *                        screen is the entry the port focused if nothing was moved: that one means "as
@@ -37,6 +37,7 @@
 
 extern "C" void rsx_d3d12_set_aa(int on);               /* toolkit patch #107 */
 extern "C" void rsx_d3d12_set_fps_overlay(int where);
+extern "C" void rsx_d3d12_set_motion_blur(int on);      /* toolkit patch #154 */
 extern "C" void rsx_d3d12_set_sharpen(float stops);     /* toolkit patch #111 */
 extern "C" void ps3_host_quit(const char* why);
 void port_request_window(int fullscreen);               /* port/main.cpp */
@@ -63,6 +64,7 @@ Option g_opts[] = {
     { "PORT_SSAA",        { "0.5", "0.67", "0.75", "1", "1.5", "2" }, false },    /* under 1: render scale + FSR */
     { "PORT_SHARPEN",     { "auto", "off", "low", "medium", "high" }, true },     /* FSR RCAS */
     { "PORT_AA",          { "off", "fxaa", "smaa" }, true },  /* smaa: toolkit #149 */
+    { "PORT_MOTION_BLUR", { "on", "off" }, true },      /* the title's motion blur (toolkit #154) */
     { "PORT_FRAMEGEN",    { "off", "on" }, false },     /* AMD FSR frame generation (toolkit #127) */
     { "PORT_ANISO",       { "0", "4", "8", "16" }, false },
     { "PORT_QUALITY",     { "game", "max", "min" }, false },
@@ -130,6 +132,7 @@ std::string as_entry(const Option& o, const char* env)
     if (n == "PORT_AA") return (!_stricmp(v.c_str(), "fxaa") || v == "1") ? "fxaa"
                              : (!_stricmp(v.c_str(), "smaa") || v == "2") ? "smaa" : "off";
     if (n == "PORT_FRAMEGEN") return (v == "1" || !_stricmp(v.c_str(), "on")) ? "on" : "off";
+    if (n == "PORT_MOTION_BLUR") return (v == "0" || !_stricmp(v.c_str(), "off")) ? "off" : "on";
     if (n == "PORT_ANISO") { const int a = atoi(v.c_str()); return a >= 12 ? "16" : a >= 6 ? "8" : a >= 2 ? "4" : "0"; }
     if (n == "PORT_QUALITY") return (v == "max" || v == "min") ? v : "game";
     if (n == "PORT_FPS_COUNTER") return (v == "tl" || v == "1") ? "tl" : v == "tr" ? "tr" : "off";
@@ -198,6 +201,7 @@ void apply_live(const Option& o)
     const std::string n = o.name;
     if (n == "PORT_WINDOW") port_request_window(o.now == "fullscreen");
     else if (n == "PORT_AA") rsx_d3d12_set_aa(o.now == "fxaa" ? 1 : o.now == "smaa" ? 2 : 0);
+    else if (n == "PORT_MOTION_BLUR") rsx_d3d12_set_motion_blur(o.now != "off");
     else if (n == "PORT_FPS_COUNTER") rsx_d3d12_set_fps_overlay(o.now == "tl" ? 1 : o.now == "tr" ? 2 : 0);
     else if (n == "PORT_PAD_GLYPHS") port_pad_glyphs_set(o.now.c_str());
     else if (n == "PORT_SHARPEN") {

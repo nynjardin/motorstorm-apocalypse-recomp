@@ -107,6 +107,8 @@ struct Settings {
     ssaa: String,
     /// AMD FSR frame generation (PORT_FRAMEGEN): "" = off, "on" (a frame made between two of the game's).
     framegen: String,
+    /// The game's motion blur (PORT_MOTION_BLUR): "" = on, as on the console; "off".
+    motion_blur: String,
     sharpen: String,
     /// The game's movies (logos, intro, Festival): false = PORT_PLAY_VIDEOS=0, a short clip instead.
     movies: bool,
@@ -162,6 +164,7 @@ impl Default for Settings {
             aa: String::new(),
             ssaa: String::new(),
             framegen: String::new(),
+            motion_blur: String::new(),
             sharpen: String::new(),
             movies: true,
             glyphs: String::new(),
@@ -260,6 +263,7 @@ impl Settings {
                 "PORT_SHARPEN" => self.sharpen = off(value, &["auto"]),
                 "PORT_AA" => self.aa = off(value, &["off"]),
                 "PORT_FRAMEGEN" => self.framegen = off(value, &["off", "0"]),
+                "PORT_MOTION_BLUR" => self.motion_blur = off(value, &["on", "1"]),
                 "PORT_ANISO" => self.aniso = off(value, &["0"]),
                 "PORT_QUALITY" => self.quality = off(value, &["game"]),
                 "PORT_FPS_COUNTER" => self.fps_counter = off(value, &["off"]),
@@ -327,6 +331,7 @@ impl Settings {
         if !["", "2", "4", "8", "16"].contains(&self.aniso.as_str())
             || !["", "fxaa", "smaa"].contains(&self.aa.as_str())
             || !["", "on"].contains(&self.framegen.as_str())
+            || !["", "off"].contains(&self.motion_blur.as_str())
             || !["", "0.5", "0.67", "0.75", "1.5", "2"].contains(&self.ssaa.as_str())
             || !["", "off", "low", "medium", "high"].contains(&self.sharpen.as_str())
             || !["", "tl", "tr"].contains(&self.fps_counter.as_str())
@@ -409,6 +414,9 @@ impl Settings {
         }
         if !self.framegen.is_empty() {
             set("PORT_FRAMEGEN", &self.framegen);
+        }
+        if !self.motion_blur.is_empty() {
+            set("PORT_MOTION_BLUR", &self.motion_blur);
         }
         if !self.ssaa.is_empty() {
             set("PORT_SSAA", &self.ssaa);

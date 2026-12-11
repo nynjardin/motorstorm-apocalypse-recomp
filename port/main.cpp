@@ -698,6 +698,10 @@ static DWORD WINAPI frame_clock(LPVOID)
     }
     if (const char* e = getenv("PORT_ANISO"); e && *e && !getenv("RSX_ANISO")) _putenv_s("RSX_ANISO", e);
     if (const char* e = getenv("PORT_AA"); e && *e && !getenv("RSX_AA")) _putenv_s("RSX_AA", e);
+    /* PORT_MOTION_BLUR=off|0: no motion blur (toolkit patch #154 restored the title's own; on by default, as on
+     * the console). Also changed while the game runs, from the PC GRAPHICS screen (game_options.cpp). */
+    if (const char* e = getenv("PORT_MOTION_BLUR"); e && (!strcmp(e, "0") || !_stricmp(e, "off")) && !getenv("RSX_MOTION_BLUR"))
+        _putenv_s("RSX_MOTION_BLUR", "0");
     /* PORT_FRAMEGEN=on|1: AMD FSR frame generation (toolkit patch #127): one frame made between two of the
      * title's, from depth and camera motion; the vehicles (stencil 0 in the scene) get no motion. Read at the
      * start only (the swap chain is AMD's). Needs amd_fidelityfx_loader_dx12.dll and
