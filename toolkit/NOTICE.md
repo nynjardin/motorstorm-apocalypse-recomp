@@ -62,16 +62,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-Our patch #127 (frame generation) compiles against headers of the **AMD FidelityFX / FSR SDK**
-2.4.0 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>), copied in
-`new_files/libs/video/third_party/ffx/` (`ffx_api*.h`, `ffx_framegeneration*.h`), under the MIT
-licence their own header comment carries (the same text as above, "Copyright (C) 2026 Advanced
-Micro Devices, Inc.").
+Our patches #127 (frame generation) and #155 (FSR temporal anti-aliasing) compile against headers
+of the **AMD FidelityFX / FSR SDK** 2.4.0 (<https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK>),
+copied in `new_files/libs/video/third_party/ffx/` (`ffx_api*.h`, `ffx_framegeneration*.h`,
+`upscalers/include/ffx_upscale.h`), under the MIT licence their own header comment carries (the same
+text as above, "Copyright (C) 2026 Advanced Micro Devices, Inc.").
 
-The game folder made by `scripts/deploy_game.ps1` also holds two signed AMD binaries of that SDK,
-loaded at run time when frame generation is on: `amd_fidelityfx_loader_dx12.dll` and
-`amd_fidelityfx_framegeneration_dx12.dll` (never in this repository). They are distributed under
-this licence:
+The game folder made by `scripts/deploy_game.ps1` also holds three signed AMD binaries of that SDK,
+loaded at run time when frame generation or FSR anti-aliasing is on: `amd_fidelityfx_loader_dx12.dll`,
+`amd_fidelityfx_framegeneration_dx12.dll` and `amd_fidelityfx_upscaler_dx12.dll` (never in this
+repository). They are distributed under this licence:
 
 ```
 Copyright (C)  Advanced Micro Devices, Inc. All rights reserved.
