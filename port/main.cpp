@@ -254,8 +254,33 @@ static void frame_limit(void)
     QueryPerformanceCounter(&last);
 }
 
+/* GCM_SEMA_ACQUIRE=0 (the launcher's 144 / unlimited, 2026-12-11) turns the title's own 30 FPS limiter off. The
+ * title's movie player is paced by the same acquire: without it the Evolution logo movie ran at 2-3 pictures a second
+ * (2026-12-13, user: "la vidéo d'intro est très lente"). So since then the limiter is off in the race only (race
+ * clock moving, as PORT_MENU_FPS above) and on everywhere else: movies, menus, pause, race presentation. The
+ * toolkit reads the variable at every acquire (patch #157); it is switched here with _putenv_s.
+ * PORT_SEMA_RACE_ONLY=0: off everywhere as before. */
+static void sema_race_only(void)
+{
+    static int mode = -1, cur = -1, n = 0;
+    if (mode < 0) {
+        const char* e = getenv("GCM_SEMA_ACQUIRE");
+        const char* r = getenv("PORT_SEMA_RACE_ONLY");
+        mode = (e && atoi(e) == 0 && !(r && r[0] == '0')) ? 1 : 0;
+        if (mode) fprintf(stderr, "[port] GCM_SEMA_ACQUIRE=0 in the race only (PORT_SEMA_RACE_ONLY)%c", 10);
+    }
+    if (!mode) return;
+    const int want = race_clock_running() ? 0 : 1;
+    if (want == cur) return;
+    cur = want;
+    _putenv_s("GCM_SEMA_ACQUIRE", want ? "1" : "0");
+    if (n < 20) { n++; fprintf(stderr, "[port] the title's 30 FPS limiter %s (frame %ld)%c", want ? "on" : "off (race)",
+                               (long)g_frames_presented, 10); }
+}
+
 static void present_guest_frame(void)
 {
+    sema_race_only();
     frame_limit();
     rsx_backend_present();
     /* This thread increments and guest threads read, so interlocked rather
