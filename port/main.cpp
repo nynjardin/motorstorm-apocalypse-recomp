@@ -679,8 +679,9 @@ static DWORD WINAPI frame_clock(LPVOID)
      * picture is 16:9: the largest 16:9 size inside what is asked. Unset or 1280x720 = as before. */
     /* Picture options (docs/ecran-large.md "Options d'image"; toolkit patches #98, #99):
      *   PORT_ANISO=<2..16>   anisotropic filtering of the mipmapped textures (RSX_ANISO);
-     *   PORT_AA=fxaa|smaa    edge anti-aliasing of the scene, not of the interface (RSX_AA; smaa = SMAA 1x,
-     *                        toolkit patch #149, RSX_SMAA=low|medium|high|ultra its preset);
+     *   PORT_AA=fxaa|smaa|fsr anti-aliasing of the scene, not of the interface (RSX_AA; smaa = SMAA 1x,
+     *                        toolkit patch #149, RSX_SMAA=low|medium|high|ultra its preset; fsr = AMD FSR
+     *                        temporal, patch #155);
      *   PORT_SSAA=<0.5..3>   supersampling: the scene is computed that many times larger on each axis
      *                        than PORT_RES and reduced with a filter (the interface is not concerned);
      *                        under 1 it is a render scale: the scene is computed smaller and enlarged
@@ -698,6 +699,17 @@ static DWORD WINAPI frame_clock(LPVOID)
     }
     if (const char* e = getenv("PORT_ANISO"); e && *e && !getenv("RSX_ANISO")) _putenv_s("RSX_ANISO", e);
     if (const char* e = getenv("PORT_AA"); e && *e && !getenv("RSX_AA")) _putenv_s("RSX_AA", e);
+    /* PORT_AA=fsr: FSR temporal anti-aliasing (toolkit patch #155; also chosen live from PC GRAPHICS). The
+     * vehicles (stencil 0 in the scene) move with the camera more than with the world: no motion for them, as
+     * for the frame generation. Needs amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_upscaler_dx12.dll in
+     * recomp\ or beside the exe, else the copy stays as without anti-aliasing. The title's particle buffer
+     * (smoke, dust, flames, embers: 640x540 at 0x03330000 in 1.06, laid over the scene with premultiplied
+     * alpha) gives FSR its reactive mask, without which the history erases embers and flames. */
+    if (!getenv("RSX_TAA_STENCIL")) _putenv_s("RSX_TAA_STENCIL", "ff:0");
+    if (!getenv("RSX_TAA_REACTIVE")) _putenv_s("RSX_TAA_REACTIVE", "03330000");
+    /* and its velocity buffer (0x01C90000: 0.2 x the motion in clip units, y up, the vehicles' own included;
+     * toolkit #154) gives the vehicles their motion relative to the camera instead of none */
+    if (!getenv("RSX_TAA_VEL")) _putenv_s("RSX_TAA_VEL", "01C90000:-2.5,2.5");
     /* PORT_MOTION_BLUR=off|0: no motion blur (toolkit patch #154 restored the title's own; on by default, as on
      * the console). Also changed while the game runs, from the PC GRAPHICS screen (game_options.cpp). */
     if (const char* e = getenv("PORT_MOTION_BLUR"); e && (!strcmp(e, "0") || !_stricmp(e, "off")) && !getenv("RSX_MOTION_BLUR"))

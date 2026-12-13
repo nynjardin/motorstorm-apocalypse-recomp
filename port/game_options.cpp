@@ -63,7 +63,7 @@ Option g_opts[] = {
     { "PORT_WINDOW",      { "window", "fullscreen" }, true },
     { "PORT_SSAA",        { "0.5", "0.67", "0.75", "1", "1.5", "2" }, false },    /* under 1: render scale + FSR */
     { "PORT_SHARPEN",     { "auto", "off", "low", "medium", "high" }, true },     /* FSR RCAS */
-    { "PORT_AA",          { "off", "fxaa", "smaa" }, true },  /* smaa: toolkit #149 */
+    { "PORT_AA",          { "off", "fxaa", "smaa", "fsr" }, true },  /* smaa: toolkit #149, fsr: FSR temporal #155 */
     { "PORT_MOTION_BLUR", { "on", "off" }, true },      /* the title's motion blur (toolkit #154) */
     { "PORT_FRAMEGEN",    { "off", "on" }, false },     /* AMD FSR frame generation (toolkit #127) */
     { "PORT_ANISO",       { "0", "4", "8", "16" }, false },
@@ -130,7 +130,8 @@ std::string as_entry(const Option& o, const char* env)
         return s >= 8 ? "off" : s >= 0.75 ? "low" : s >= 0.35 ? "medium" : "high";
     }
     if (n == "PORT_AA") return (!_stricmp(v.c_str(), "fxaa") || v == "1") ? "fxaa"
-                             : (!_stricmp(v.c_str(), "smaa") || v == "2") ? "smaa" : "off";
+                             : (!_stricmp(v.c_str(), "smaa") || v == "2") ? "smaa"
+                             : (!_stricmp(v.c_str(), "fsr") || !_stricmp(v.c_str(), "taa") || v == "3") ? "fsr" : "off";
     if (n == "PORT_FRAMEGEN") return (v == "1" || !_stricmp(v.c_str(), "on")) ? "on" : "off";
     if (n == "PORT_MOTION_BLUR") return (v == "0" || !_stricmp(v.c_str(), "off")) ? "off" : "on";
     if (n == "PORT_ANISO") { const int a = atoi(v.c_str()); return a >= 12 ? "16" : a >= 6 ? "8" : a >= 2 ? "4" : "0"; }
@@ -200,7 +201,7 @@ void apply_live(const Option& o)
 {
     const std::string n = o.name;
     if (n == "PORT_WINDOW") port_request_window(o.now == "fullscreen");
-    else if (n == "PORT_AA") rsx_d3d12_set_aa(o.now == "fxaa" ? 1 : o.now == "smaa" ? 2 : 0);
+    else if (n == "PORT_AA") rsx_d3d12_set_aa(o.now == "fxaa" ? 1 : o.now == "smaa" ? 2 : o.now == "fsr" ? 3 : 0);
     else if (n == "PORT_MOTION_BLUR") rsx_d3d12_set_motion_blur(o.now != "off");
     else if (n == "PORT_FPS_COUNTER") rsx_d3d12_set_fps_overlay(o.now == "tl" ? 1 : o.now == "tr" ? 2 : 0);
     else if (n == "PORT_PAD_GLYPHS") port_pad_glyphs_set(o.now.c_str());

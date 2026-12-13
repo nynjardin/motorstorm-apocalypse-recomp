@@ -3,7 +3,7 @@ zero bytes = the module's BSS/buffers). A DMA GET into a buffer inside the regis
 the lifted residency mid-job (spu_overlay_note_get), which desynchronises the host frames."""
 import re, shutil, os
 p = r'I:\Projets\Recomp\MotorStorm\port\spu\jobmods_register%s.c' % ('' if __import__('os').environ.get('MS_TITLE', 'BCES00484') == 'BCES00484' else '_106')
-bak = r'E:\jobmods_register.c.bak'
+bak = r'E:\ms_perf\racine_E_2026-11\jobmods_register.c.bak'
 if not os.path.exists(bak):
     shutil.copy(p, bak)
 s = open(p, encoding='latin-1', newline='').read()

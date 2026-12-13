@@ -90,9 +90,10 @@ foreach ($dll in 'avcodec-62.dll', 'avutil-60.dll', 'swresample-6.dll') {
 }
 # AMD FSR frame generation (launcher: "Frame generation", PORT_FRAMEGEN=on; toolkit patch #127): the SDK's
 # signed binaries (binary-redistribution licence, reproduced in THIRD_PARTY_NOTICES.md; never in Git),
-# loaded at run time beside the exe. Without them the option stays off.
+# loaded at run time beside the exe. Without them the option stays off. The upscaler DLL is the FSR temporal
+# anti-aliasing (PORT_AA=fsr, toolkit patch #155).
 $ffxbin = 'E:\ms_perf\ext\fsr-sdk-2.4.0\Kits\FidelityFX\signedbin'
-foreach ($dll in 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll') {
+foreach ($dll in 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll') {
     Put (Join-Path $ffxbin $dll) (Join-Path $GameDir $dll)
 }
 Put $elf106 (Join-Path $data 'EBOOT.elf')

@@ -61,6 +61,7 @@
 					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_AA=off" />
 					<Entry string="FXAA" value="port:set:PORT_AA=fxaa" />
 					<Entry string="SMAA" value="port:set:PORT_AA=smaa" />
+					<Entry string="FSR" value="port:set:PORT_AA=fsr" />
 				</List>
 			</Panel>
 			<Panel y="195px" height="46px">
