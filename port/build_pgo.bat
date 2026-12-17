@@ -51,13 +51,16 @@ if "%1"=="gen" (
   echo usage: build_pgo.bat gen ^| merge ^| use
   exit /b 2
 )
+rem SDL2, static (toolkit patch #158), as in build.bat.
+set "SDL2DIR=E:/ms_perf/ext/sdl2_install"
+if defined PORT_SDL2_DIR set "SDL2DIR=%PORT_SDL2_DIR%"
 if not exist "%BUILD%\CMakeCache.txt" (
   cmake -S "%ROOT%." -B "%BUILD%" -G Ninja ^
     -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl ^
     -DCMAKE_BUILD_TYPE=Release ^
     "-DCMAKE_C_FLAGS=%WINDEFS%%XF%" "-DCMAKE_CXX_FLAGS=%WINDEFS%/EHsc %XF%" ^
     "-DCMAKE_EXE_LINKER_FLAGS=%XL%" ^
-    -DPS3RECOMP_DIR=I:/Projets/Recomp/ps3recomp ^
+    -DPS3RECOMP_DIR=I:/Projets/Recomp/ps3recomp "-DCMAKE_PREFIX_PATH=%SDL2DIR%" ^
     -DRECOMP_DIR=%RECOMP% ^
     -DPython3_EXECUTABLE=I:/Projets/Recomp/.venv/Scripts/python.exe ^
     -DPORT_ENABLE_SPU=ON -DPORT_SPU_INPUTS= %V106OPT% || exit /b 1

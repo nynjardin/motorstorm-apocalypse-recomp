@@ -59,13 +59,18 @@ rem emulation (path fragments, see CMakeLists.txt). Unset at "configure" = none.
 set "FXOPT=-DPORT_SPU_FLOAT_EXACT="
 if defined PORT_SPU_FLOAT_EXACT set "FXOPT=-DPORT_SPU_FLOAT_EXACT=%PORT_SPU_FLOAT_EXACT%"
 
+rem SDL2, static (toolkit patch #158: controllers that are not XInput). Made by port\build_sdl2.bat;
+rem PORT_SDL2_DIR=<install dir, forward slashes> for another one. Missing: XInput controllers only.
+set "SDL2DIR=E:/ms_perf/ext/sdl2_install"
+if defined PORT_SDL2_DIR set "SDL2DIR=%PORT_SDL2_DIR%"
+
 if "%1"=="configure" if exist "%BUILD%\CMakeCache.txt" del "%BUILD%\CMakeCache.txt"
 if not exist "%BUILD%\CMakeCache.txt" (
   cmake -S "%ROOT%." -B "%BUILD%" -G Ninja ^
     -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl ^
     -DCMAKE_BUILD_TYPE=Release ^
     "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS %PGOF%" "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc %PGOF%" ^
-    -DPS3RECOMP_DIR=I:/Projets/Recomp/ps3recomp ^
+    -DPS3RECOMP_DIR=I:/Projets/Recomp/ps3recomp "-DCMAKE_PREFIX_PATH=%SDL2DIR%" ^
     -DPS3RECOMP_FFMPEG_RUNTIME=ON "-DPS3RECOMP_FFMPEG_INCLUDE_DIR=E:/ms_perf/ffmpeg/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/include" ^
     -DRECOMP_DIR=%RECOMP% ^
     -DPython3_EXECUTABLE=I:/Projets/Recomp/.venv/Scripts/python.exe ^

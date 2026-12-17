@@ -10,8 +10,9 @@
  *   PORT_PAD_GLYPHS_FILE=<path>       the table (port\run.bat and port\portable.cpp give the default;
  *                                     missing: the title's own pictograms whatever the mode)
  *   PORT_PAD_GLYPHS_TRACE=1           one line per replaced upload (first 64)
- * The pads are read through XInput, which does not tell a PlayStation pad from an Xbox one (a DualShock or
- * a DualSense reaches XInput through DS4Windows or Steam, as a virtual Xbox pad). "auto" looks at the HID
+ * The pads are read through XInput (a DualShock or a DualSense may reach it through DS4Windows or Steam, as a
+ * virtual Xbox pad) and, since toolkit patch #158, through SDL2 for the pads XInput does not see; neither
+ * path tells this file which kind is there. "auto" looks at the HID
  * devices instead: a Sony one (vendor 054C) means PlayStation. It looks again every 2 s, so plugging another
  * pad in switches the pictograms. A Sony pad hidden by HidHide is not seen: choose "ps" then.
  * The mode changes live from the game's PC GRAPHICS screen (port/game_options.cpp): the backend then
