@@ -4,8 +4,8 @@
 
 # MotorStorm: Apocalypse on PC, by static recompilation
 
-A native Windows port of **MotorStorm: Apocalypse** (PS3, BCES00484 v02.00, and its 1.06 update). The
-game's PowerPC code is translated to C++ with [ps3recomp](https://github.com/sp00nznet/ps3recomp),
+A native Windows port of **MotorStorm: Apocalypse** (PS3, BCES00484, with its 1.06 update). The
+game's PowerPC and SPU code is translated to C++ with [ps3recomp](https://github.com/sp00nznet/ps3recomp),
 then compiled with a runtime that stands in for the console (Direct3D 12, sound, controller, local
 network).
 
@@ -13,37 +13,63 @@ network).
 port's sources, the launcher, the scripts and our changes to ps3recomp. You need your own disc of
 the game and the firmware of your own console to use it.
 
-## Status (28 November 2026)
+## Status (18 December 2026)
 
-- The game boots, the menus work, and races run to the end with a correct picture on the two
-  tracks tried so far (the bridge and the pier).
-- **The 1.06 update is the version the project is moving to** (more circuits and modes, "Alcatraz",
-  special events). It is a second translation of the game (the update's executable is a different
-  build, not a patch of the disc's), built with `PORT_V106=1`; it runs at the same speed as the disc
-  version, and the local-network multiplayer works on it (tried with two instances on one machine).
-  The disc-only build stays in the tree for comparisons.
-- A steady 30 frames per second (the game's own cap) on an i7-10700F and an RTX 4070 SUPER.
-- The lens flares are dimmed (they were far too bright): `FLARE_SCALE`, 0.2 by default (toolkit
-  patch #77).
-- Renders at 720p by default; true 1080p and 1440p are available (`PORT_RES=1920x1080`).
-- Sound and music work.
-- The game's movies play, picture and sound, when FFmpeg's DLLs are beside the exe (see
-  "Movies, and a smaller copy of the game"); without them every movie is a short clip.
-- Multiplayer on a local network with no server, using the LAN mode the game already contains;
-  played between two PCs, and tried with up to four instances on one machine.
-- The dark squares that used to surround the vehicles at the start of a race are gone: each vehicle's
-  contact shadow is a 3D texture that the renderer sampled as a flat one (toolkit patch #67).
-- Known defect: in the game's photo mode, the "Preview" button does nothing (the same on the disc
-  build).
+The game is playable from start to finish: menus, every race of the 1.06 update, photo mode,
+multiplayer on a local network.
+
+- **The 1.06 update is the version the port runs** (the game's last version: 35 circuits in Quick
+  Race, "Alcatraz", the special events). Its executable is a different build from the disc's, so it
+  is translated on its own; the build, the run scripts and the launcher use it by default. The
+  disc's v02.00 build stays in the tree for comparisons only (`PORT_DISC=1`).
+- **Speed** (i7-10700F, RTX 4070 SUPER): every one of the 35 circuits holds the game's 30 frames per
+  second at 1920x1080 and at 5120x1440 with every setting at maximum (averages 29.5 to 30). What is
+  left below: a few seconds of the two Vertigo circuits at 5120x1440, down to 25-27.
+- **Above 30 FPS**: a frame-rate setting 30 / 60 / 144 / unlimited. Above 60 it applies to the race
+  only (menus held at 60, movies at their own speed). On this PC the race is bounded by the
+  processor, not the graphics card (the game's SPU work runs on the PC's cores): about 55 FPS at 720p.
+- **Picture**: any render resolution (`PORT_RES`), wide screens 21:9 and 32:9 (the scene is widened
+  in race, menus and HUD stay 16:9), textures with their mipmaps, sharper sun shadows drawn farther,
+  grass, smoke and dust at full resolution, the game's own motion blur, and an "Everything at
+  maximum" distance profile that draws much farther than the console.
+- **Anti-aliasing and AMD FidelityFX**: FXAA, SMAA 1x, AMD FSR 3.1 temporal anti-aliasing,
+  supersampling, AMD FSR 1.0 render scale with sharpening, and AMD FSR frame generation (one frame
+  made between two of the game's; vehicles take their motion from the game's own velocity buffer).
+- **A PC GRAPHICS screen in the game's own Options menu** (resolution, display, anti-aliasing,
+  filtering, distance quality, motion blur, frame generation, FPS counter, button pictograms
+  AUTO / PlayStation / Xbox), most settings applied at once; a QUIT entry in the main menu. The same
+  settings are in the launcher.
+- **Sound, music and movies** (the movies need FFmpeg's DLLs, see "Movies, and a smaller copy of the
+  game").
+- **Multiplayer on a local network with no server**, using the LAN mode the game already contains:
+  played between two PCs, tried with up to four instances on one machine.
+- **Photo mode** writes real JPEGs to `Save\Photos`; everything that belongs to the player (settings,
+  saves, logs, photos) is in `Save\`, beside the exe.
+- **Shaders**: all of the game's shaders are compiled at the first launch, behind the start picture
+  (the first launch takes about a minute; later launches a few seconds).
+
+### What is still missing
+
+- Split screen (two players on one PC) has never been tried.
+- Controllers: XInput pads only (no keyboard and mouse, no wheel, no DualShock without an XInput
+  driver).
+- Online play: the PSN libraries answer "offline". Playing over the Internet works only through a
+  VPN that puts the PCs on one network; a replacement for the PSN services is a long-term goal.
+- Wide screens: the results screens and the movies are not checked yet.
+- Small picture defects: lasers thinner than on the PS3, an intermittent white spotlight, some
+  reflections and water.
+- A pipeline compiled the first time it is met still costs a short hitch for a new player.
+- Copying the game to another PC has not been tried end to end, and decrypting the game is done by
+  hand with RPCS3.
 
 ## What is in the repository
 
 | Folder | Contents |
 |---|---|
-| [port/](port/) | the port's CMake project: `main.cpp`, answers to the console's libraries (`hle_overrides.cpp`), network (`net_hooks.cpp`), build and run scripts |
+| [port/](port/) | the port's CMake project: `main.cpp`, answers to the console's libraries (`hle_overrides.cpp`), network (`net_hooks.cpp`), menu changes, build and run scripts |
 | [launcher/](launcher/) | `Launcher.exe` (Tauri 2): settings, LAN games, starting the game from its own folder |
-| [scripts/](scripts/) | translating the game (`lift_title.py`), measurements, captures, debugging tools; each script says what it does in its header |
-| [toolkit/](toolkit/) | our changes to ps3recomp: a diff to apply on the commit named in `BASE.txt`, plus the files we added |
+| [scripts/](scripts/) | translating the game (`lift_title.py`), SPU job modules, measurements, captures, debugging tools; each script says what it does in its header |
+| [toolkit/](toolkit/) | our changes to ps3recomp (more than 150 patches): a diff to apply on the commit named in `BASE.txt`, plus the files we added |
 
 What is not here, and never will be: the decrypted `EBOOT`, the translated code (`work/`), the
 SPU images, extracted or modified game files, firmware files, the compiled exe.
@@ -54,15 +80,19 @@ The [releases](https://github.com/nynjardin/motorstorm-apocalypse-recomp/release
 `Launcher.exe` only (built with `launcher\build_public.bat`: our own icon, nothing of the game in
 it), next to the sources of the same version. **The game's exe is not published and will not be**:
 it is the game's own code, translated, and it belongs to its owners. You build it yourself from
-your own disc with the steps below; the launcher then tells you what is missing in the game folder.
+your own copy of the game with the steps below; the launcher then tells you what is missing in the
+game folder.
 
 ## What you need to rebuild it
 
 - Windows 10 or 11, 64-bit, a Direct3D 12 graphics card, a CPU with AVX2 and FMA.
 - Visual Studio with clang-cl, CMake, Ninja, Python 3; Rust and WebView2 for the launcher.
-- The game disc (BCES00484, v02.00), copied to the PC.
-- [RPCS3](https://rpcs3.net/) to decrypt `EBOOT.BIN`, and the PS3 firmware (`libsre.prx`,
-  `dev_flash`).
+- The game disc (BCES00484, v02.00), copied to the PC, and its 1.06 update: the six packages
+  `DATA000-005.PKG` of the disc's `INSDIR`.
+- [RPCS3](https://rpcs3.net/) to install the update and decrypt `EBOOT.BIN`, and the PS3 firmware
+  (`libsre.prx`, `dev_flash`).
+- Optional: an LGPL "shared" build of FFmpeg 8 (movies) and the signed DLLs of the AMD FidelityFX
+  SDK 2.4.0 (frame generation, FSR anti-aliasing); see [toolkit/NOTICE.md](toolkit/NOTICE.md).
 
 The folders are expected side by side:
 
@@ -79,32 +109,26 @@ The steps, in order:
 1. **The toolkit**: clone ps3recomp, check out the commit named in
    [toolkit/BASE.txt](toolkit/BASE.txt), `git apply` `toolkit\ps3recomp_local.diff`, then copy
    `toolkit\new_files\` over it.
-2. **The game**: decrypt `EBOOT.BIN` (`rpcs3.exe --decrypt`) and put the result in
-   `game\BCES00484\`.
-3. **The translation**: `python scripts\lift_title.py BCES00484 --spu`, then
-   `python scripts\func_hooks.py`. The full procedure (firmware, SPU modules, order of the
-   steps) is in `.claude\skills\ps3-lift\SKILL.md`.
-4. **The build**: `port\build.bat configure`, then `port\build.bat` (about twenty minutes for a
-   full build).
-5. **Running it**: `port\run.bat` (development), or the player's folder with the launcher
-   (`launcher\build.bat`, then `scripts\deploy_game.ps1`).
+2. **The game**: install the six update packages once with RPCS3, which gives the 1.06
+   `EBOOT.BIN` and `ms3patchv0101..0106.psarc`; decrypt that `EBOOT.BIN` (`rpcs3.exe --decrypt`) and
+   put the result in `game\BCES00484_106\`.
+3. **The translation**: `python scripts\lift_title.py BCES00484_106 --spu`, then
+   `MS_TITLE=BCES00484_106 python scripts\func_hooks.py`, and the SPU job modules chain of
+   `scripts\jobmods_v106.py`. The full procedure (firmware, SPU modules, order of the steps) is in
+   `.claude\skills\ps3-lift\SKILL.md`.
+4. **The menu changes**: `python scripts\psarc_patch.py --v106 --edits port\psarc_edits_106.json`.
+5. **The build**: `port\build.bat configure`, then `port\build.bat` (about twenty minutes for a
+   full build; `port\build_pgo.bat` makes a profile-guided build, about one frame per second faster).
+6. **Running it**: `port\run.bat` (development), `port\run_lan.bat [name] [instance]` for
+   multiplayer, or the player's folder with the launcher (`launcher\build.bat`, then
+   `scripts\deploy_game.ps1`, which puts the exe, `Launcher.exe` and the DLLs at the root of the
+   game folder).
 
-**The 1.06 update build** (the one the launcher and `scripts\deploy_game.ps1` now put in the player's
-folder) needs, besides the above:
-
-- the six update packages of the game (`DATA000-005.PKG`, in the disc's `INSDIR`), installed once
-  with RPCS3, which gives `EBOOT.BIN` (1.06) and `ms3patchv0101..0106.psarc`;
-- its own translation: decrypt that `EBOOT.BIN` into `game\BCES00484_106\`, then
-  `python scripts\lift_title.py BCES00484_106 --spu`, `MS_TITLE=BCES00484_106 python
-  scripts\func_hooks.py`, and the SPU job modules chain of `scripts\jobmods_v106.py`;
-- `scripts\psarc_patch.py --v106 --edits port\psarc_edits_106.json` for the menu changes;
-- `PORT_V106=1 port\build.bat configure`, then `PORT_V106=1 port\build.bat` (own build tree, the
-  profile-guided build of the disc is reused for the shared code), and `PORT_V106=1 port\run.bat`
-  (`port\run_lan_106.bat` for multiplayer).
-
-The addresses and structure offsets that differ from the disc build are in `port\title_addrs.h`.
-Many scripts and the `.bat` files still carry the paths of the machine the project was born on
-(`I:\Projets\Recomp`, `F:\Jeux\PS3`, `E:\ms_perf`): adapt them to yours.
+The disc build (`PORT_DISC=1` before `build.bat` and `run.bat`) needs the same steps with
+`BCES00484` and the disc's own `EBOOT.BIN`. The addresses and structure offsets that differ between
+the two builds are in `port\title_addrs.h`. Many scripts and the `.bat` files still carry the paths
+of the machine the project was born on (`I:\Projets\Recomp`, `F:\Jeux\PS3`, `E:\ms_perf`): adapt
+them to yours.
 
 ## Movies, and a smaller copy of the game
 
@@ -152,6 +176,8 @@ conversion can only start from the originals.
   recompilation toolkit and its runtime.
 - [motorstorm-apocalypse-pc](https://github.com/millennium-h4x0r/motorstorm-apocalypse-pc)
   (MIT): another port of the same game, where the local-register lifter comes from.
+- [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK): FSR 1.0, FSR 3.1
+  anti-aliasing and frame generation.
 - [RPCS3](https://rpcs3.net/): decryption and behaviour reference.
 
 What we took from them is listed in [toolkit/NOTICE.md](toolkit/NOTICE.md).
