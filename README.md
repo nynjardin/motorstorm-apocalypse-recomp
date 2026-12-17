@@ -28,10 +28,17 @@ multiplayer on a local network.
 - **Above 30 FPS**: a frame-rate setting 30 / 60 / 144 / unlimited. Above 60 it applies to the race
   only (menus held at 60, movies at their own speed). On this PC the race is bounded by the
   processor, not the graphics card (the game's SPU work runs on the PC's cores): about 55 FPS at 720p.
-- **Picture**: any render resolution (`PORT_RES`), wide screens 21:9 and 32:9 (the scene is widened
-  in race, menus and HUD stay 16:9), textures with their mipmaps, sharper sun shadows drawn farther,
-  grass, smoke and dust at full resolution, the game's own motion blur, and an "Everything at
-  maximum" distance profile that draws much farther than the console.
+- **Wide screens**: the game takes the resolution of the screen, 16:9, 21:9 or 32:9. On a wide
+  screen the race is widened to the whole screen, while the menus, the interface (HUD) and the movies
+  stay in 16:9, centred, as the game drew them.
+- **Controllers**: Xbox-type controllers through XInput, and the others (PlayStation DualShock 4 and
+  DualSense, Switch Pro Controller, DirectInput pads whose layout SDL knows) through
+  [SDL 2](https://github.com/libsdl-org/SDL), built into the exe, with rumble; no DS4Windows or
+  Steam Input needed. The launcher lists the controllers plugged in by name, to pick the one the game
+  reads. Tried with an Xbox controller; a PlayStation or Switch controller has not been tried yet.
+- **Picture**: any render resolution (`PORT_RES`), textures with their mipmaps, sharper sun shadows
+  drawn farther, grass, smoke and dust at full resolution, the game's own motion blur, and an
+  "Everything at maximum" distance profile that draws much farther than the console.
 - **Anti-aliasing and AMD FidelityFX**: FXAA, SMAA 1x, AMD FSR 3.1 temporal anti-aliasing,
   supersampling, AMD FSR 1.0 render scale with sharpening, and AMD FSR frame generation (one frame
   made between two of the game's; vehicles take their motion from the game's own velocity buffer).
@@ -51,11 +58,10 @@ multiplayer on a local network.
 ### What is still missing
 
 - Split screen (two players on one PC) has never been tried.
-- Controllers: XInput pads only (no keyboard and mouse, no wheel, no DualShock without an XInput
-  driver).
+- Controllers: no wheel, and the keyboard is only a fallback when no controller is plugged in
+  (arrows, Z / X / A / S, Enter = START; no key mapping, no mouse).
 - Online play: the PSN libraries answer "offline". Playing over the Internet works only through a
   VPN that puts the PCs on one network; a replacement for the PSN services is a long-term goal.
-- Wide screens: the results screens and the movies are not checked yet.
 - Small picture defects: lasers thinner than on the PS3, an intermittent white spotlight, some
   reflections and water.
 - A pipeline compiled the first time it is met still costs a short hitch for a new player.
@@ -93,6 +99,8 @@ game folder.
   (`libsre.prx`, `dev_flash`).
 - Optional: an LGPL "shared" build of FFmpeg 8 (movies) and the signed DLLs of the AMD FidelityFX
   SDK 2.4.0 (frame generation, FSR anti-aliasing); see [toolkit/NOTICE.md](toolkit/NOTICE.md).
+- Optional: the sources of [SDL 2](https://github.com/libsdl-org/SDL/releases) (2.32.10), for the
+  controllers that are not Xbox-type; without it the exe reads XInput controllers only.
 
 The folders are expected side by side:
 
@@ -117,8 +125,10 @@ The steps, in order:
    `scripts\jobmods_v106.py`. The full procedure (firmware, SPU modules, order of the steps) is in
    `.claude\skills\ps3-lift\SKILL.md`.
 4. **The menu changes**: `python scripts\psarc_patch.py --v106 --edits port\psarc_edits_106.json`.
-5. **The build**: `port\build.bat configure`, then `port\build.bat` (about twenty minutes for a
-   full build; `port\build_pgo.bat` makes a profile-guided build, about one frame per second faster).
+5. **The build**: optionally `port\build_sdl2.bat <SDL2 source folder>` first (SDL 2 as a static
+   library, found by the next step), then `port\build.bat configure`, then `port\build.bat` (about
+   twenty minutes for a full build; `port\build_pgo.bat` makes a profile-guided build, about one
+   frame per second faster).
 6. **Running it**: `port\run.bat` (development), `port\run_lan.bat [name] [instance]` for
    multiplayer, or the player's folder with the launcher (`launcher\build.bat`, then
    `scripts\deploy_game.ps1`, which puts the exe, `Launcher.exe` and the DLLs at the root of the
@@ -178,6 +188,7 @@ conversion can only start from the originals.
   (MIT): another port of the same game, where the local-register lifter comes from.
 - [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK): FSR 1.0, FSR 3.1
   anti-aliasing and frame generation.
+- [SDL 2](https://github.com/libsdl-org/SDL) (zlib): the controllers that are not Xbox-type.
 - [RPCS3](https://rpcs3.net/): decryption and behaviour reference.
 
 What we took from them is listed in [toolkit/NOTICE.md](toolkit/NOTICE.md).
