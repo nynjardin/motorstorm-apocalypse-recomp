@@ -322,7 +322,7 @@ impl Settings {
         if !(self.window.is_empty() || self.window == "fullscreen" || size_ok(&self.window)) {
             return Err(format!("{} {}", tr(fr, "Unexpected window size:", "Taille de fenêtre inattendue :"), self.window));
         }
-        if !["", "1", "2", "3", "4"].contains(&self.pad.as_str()) {
+        if !["", "1", "2", "3", "4", "s1", "s2", "s3", "s4"].contains(&self.pad.as_str()) {
             return Err(format!("{} {}", tr(fr, "Unexpected controller:", "Manette inattendue :"), self.pad));
         }
         if !["", "max", "min"].contains(&self.quality.as_str()) {
@@ -437,8 +437,23 @@ impl Settings {
         // order (a second one is player 2 of the split screen). With two games on this PC each must
         // have its own: the first game takes the chosen one (the first by default), the second game
         // the next one.
+        // "s1".."s4": a controller XInput does not see (PlayStation, Switch...), read through SDL
+        // (PS3_PAD_SLOTS=s<n-1>, toolkit patch #158). With two games on this PC, the first game takes
+        // it and the others take the Xbox-type controllers in order.
+        let sdl = self
+            .pad
+            .strip_prefix('s')
+            .and_then(|n| n.parse::<u32>().ok())
+            .filter(|n| (1..=4).contains(n))
+            .map(|n| n - 1);
         let chosen = self.pad.parse::<u32>().ok().filter(|n| (1..=4).contains(n)).map(|n| n - 1);
-        if self.lan && self.local_test {
+        if let Some(k) = sdl {
+            if instance >= 2 {
+                set("PS3_PAD_SLOTS", &((instance - 2) % 4).to_string());
+            } else {
+                set("PS3_PAD_SLOTS", &format!("s{k}"));
+            }
+        } else if self.lan && self.local_test {
             let first = chosen.unwrap_or(0);
             let slot = if instance >= 2 { (first + instance - 1) % 4 } else { first };
             set("PS3_PAD_SLOTS", &slot.to_string());
@@ -506,6 +521,51 @@ struct LauncherState {
     addresses: Vec<String>,
     default_ip: String,
     running: Vec<u32>,
+}
+
+/// A controller plugged in, as the game reads it (the game's `--list-pads`, toolkit patch #158).
+#[derive(Clone, Serialize)]
+struct Pad {
+    /// The value of the "pad" setting that picks it: "1".."4" (XInput slot + 1), "s1".."s4" (the
+    /// controllers XInput does not see, read through SDL, in the order the game numbers them).
+    id: String,
+    /// "xinput" or "sdl".
+    kind: &'static str,
+    /// As SDL names it ("Xbox One Controller", "PS5 Controller"...); may be empty.
+    name: String,
+}
+
+/// Asks the game which controllers are plugged in: `MotorStormApocalypse.exe --list-pads` (no window,
+/// nothing of the game started, ~0.3 s; seconds the first time Windows reads the exe), one line each
+/// "pad<TAB>x|s<TAB><slot><TAB><name>".
+fn list_pads(folder: &Path) -> Result<Vec<Pad>, String> {
+    let mut command = Command::new(folder.join(GAME_EXE));
+    command.arg("--list-pads").current_dir(folder).stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let out = command.output().map_err(|e| format!("{GAME_EXE} : {e}"))?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut pads = Vec::new();
+    for line in text.lines() {
+        let f: Vec<&str> = line.trim_end_matches('\r').split('\t').collect();
+        if f.len() < 3 || f[0] != "pad" {
+            continue;
+        }
+        let Ok(slot) = f[2].parse::<u32>() else { continue };
+        if slot > 3 {
+            continue;
+        }
+        let name = f.get(3).map(|s| s.trim().to_string()).unwrap_or_default();
+        match f[1] {
+            "x" => pads.push(Pad { id: (slot + 1).to_string(), kind: "xinput", name }),
+            "s" => pads.push(Pad { id: format!("s{}", slot + 1), kind: "sdl", name }),
+            _ => {}
+        }
+    }
+    Ok(pads)
 }
 
 #[derive(Clone, Serialize)]
@@ -729,6 +789,18 @@ fn play(app: tauri::AppHandle, launcher: State<Launcher>, instance: u32) -> Resu
     Ok(())
 }
 
+/// The controllers plugged in (for the "Controller" list). Not while a game started from here runs: the
+/// listing opens the controllers too (SDL sets a PlayStation pad's light), the page keeps its last list.
+#[tauri::command]
+async fn pads(app: tauri::AppHandle) -> Result<Vec<Pad>, String> {
+    let launcher = app.state::<Launcher>();
+    if !launcher.games.lock().unwrap().is_empty() {
+        return Err("running".into());
+    }
+    let folder = launcher.folder.clone();
+    tauri::async_runtime::spawn_blocking(move || list_pads(&folder)).await.map_err(|e| e.to_string())?
+}
+
 /// Stops a game started from here (a frozen game: nothing else of the PC is touched).
 #[tauri::command]
 fn stop(launcher: State<Launcher>, instance: u32) -> Result<(), String> {
@@ -845,7 +917,7 @@ fn main() {
     };
     tauri::Builder::default()
         .manage(launcher)
-        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background])
+        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background, pads])
         .setup(move |app| {
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(title)

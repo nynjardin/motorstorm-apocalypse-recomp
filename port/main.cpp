@@ -1102,8 +1102,20 @@ static int run_guest(uint32_t entry, uint32_t stack_top) { return ppu_run(entry,
 
 const char* port_portable_elf(void);    /* portable.cpp: the exe at the root of the game folder */
 
+#ifdef _WIN32
+extern "C" void cellPad_host_list(void);   /* toolkit patch #158 */
+#endif
+
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+    /* The launcher's controller list: the pads plugged in, as the game would read them, then exit (nothing of
+     * the game is started; portable.cpp leaves a run with an argument alone). Lines "pad<TAB>x|s<TAB>slot<TAB>name". */
+    if (argc >= 2 && strcmp(argv[1], "--list-pads") == 0) {
+        cellPad_host_list();
+        return 0;
+    }
+#endif
     const char* elf_path = argc >= 2 ? argv[1] : port_portable_elf();
     if (!elf_path) {
         printf("usage: %s <PPU ELF>   (or no argument, the exe at the root of the game folder)\n", argv[0]);

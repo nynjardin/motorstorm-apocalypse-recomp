@@ -73,7 +73,11 @@ const TEXT = {
     pad: "Controller",
     pad_all: "All controllers (the first one is player 1)",
     pad_1: "Controller 1 only", pad_2: "Controller 2 only", pad_3: "Controller 3 only", pad_4: "Controller 4 only",
-    pad_help: "The number is the order Windows gave the controllers (the lit quarter of an Xbox pad's ring). With all controllers, a second one is player 2 of the split screen. In the two-player test on this PC each game takes its own (this one, and the next one for \"Player 2\"); with a single controller plugged in, it drives the game whose window is active.",
+    pad_help: "The controllers plugged in are named in the list (read again when you come back to it). Xbox-type ones are numbered in the order Windows gave them (the lit quarter of an Xbox pad's ring); PlayStation, Switch and other controllers come after them. With all controllers, a second one is player 2 of the split screen. In the two-player test on this PC each game takes its own (this one, and the next one for \"Player 2\"); with a single controller plugged in, it drives the game whose window is active.",
+    pad_only: (name) => `${name} only`,
+    pad_x_named: (n, name) => `Controller ${n} only: ${name}`,
+    pad_absent: (label) => `${label} (not plugged in)`,
+    pad_sdl_unknown: (n) => `Other controller ${n}`,
     aniso: "Texture filtering",
     aniso_game: "The game's own (as on PS3)",
     aniso_4: "Anisotropic 4×",
@@ -201,7 +205,11 @@ const TEXT = {
     pad: "Manette",
     pad_all: "Toutes les manettes (la première est le joueur 1)",
     pad_1: "Manette 1 seulement", pad_2: "Manette 2 seulement", pad_3: "Manette 3 seulement", pad_4: "Manette 4 seulement",
-    pad_help: "Le numéro est l'ordre donné par Windows aux manettes (le quart allumé de l'anneau d'une manette Xbox). Avec toutes les manettes, une deuxième est le joueur 2 de l'écran partagé. Dans le test à deux sur ce PC, chaque jeu prend la sienne (celle-ci, et la suivante pour « Joueur 2 ») ; avec une seule manette branchée, elle pilote le jeu dont la fenêtre est active.",
+    pad_help: "Les manettes branchées sont nommées dans la liste (relue quand vous y revenez). Celles de type Xbox sont numérotées dans l'ordre donné par Windows (le quart allumé de l'anneau d'une manette Xbox) ; les manettes PlayStation, Switch et autres viennent après elles. Avec toutes les manettes, une deuxième est le joueur 2 de l'écran partagé. Dans le test à deux sur ce PC, chaque jeu prend la sienne (celle-ci, et la suivante pour « Joueur 2 ») ; avec une seule manette branchée, elle pilote le jeu dont la fenêtre est active.",
+    pad_only: (name) => `${name} seulement`,
+    pad_x_named: (n, name) => `Manette ${n} seulement : ${name}`,
+    pad_absent: (label) => `${label} (non branchée)`,
+    pad_sdl_unknown: (n) => `Autre manette ${n}`,
     aniso: "Filtrage des textures",
     aniso_game: "Celui du jeu (comme sur PS3)",
     aniso_4: "Anisotrope 4×",
@@ -626,10 +634,58 @@ function showSettings() {
   $("movies").checked = settings.movies !== false;
   $("glyphs").value = settings.glyphs || "";
   $("fps-counter").value = settings.fps_counter || "";
-  $("pad").value = settings.pad || "";
+  showPads();
   $("extra").value = settings.extra;
   showDev();
   $("playtime").textContent = settings.sessions ? t("playtime", duration(settings.seconds), settings.sessions) : "";
+}
+
+// The "Controller" list: the fixed entries (all, Xbox-type controllers 1-4) named after the controllers
+// plugged in, then one entry per controller XInput does not see (PlayStation, Switch...: "s1".."s4"), as the
+// game itself lists them (command "pads": MotorStormApocalypse.exe --list-pads).
+let pads = null;                 // the last list (null: not read yet)
+let padsBusy = false, padsAt = 0;
+function showPads() {
+  const sel = $("pad");
+  for (const o of sel.querySelectorAll("option[data-pad]")) o.remove();
+  for (let n = 1; n <= 4; n++) {
+    const o = sel.querySelector(`option[value="${n}"]`);
+    const p = pads && pads.find((x) => x.id === String(n));
+    o.textContent = p && p.name ? t("pad_x_named", n, p.name) : t("pad_" + n);
+  }
+  const count = {};
+  for (const p of (pads || []).filter((x) => x.kind === "sdl")) {
+    let name = p.name || t("pad_sdl_unknown", p.id.slice(1));
+    count[name] = (count[name] || 0) + 1;
+    if (count[name] > 1) name += ` (${count[name]})`;
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.dataset.pad = "1";
+    o.textContent = t("pad_only", name);
+    sel.append(o);
+  }
+  const want = settings.pad || "";
+  if (want.startsWith("s") && ![...sel.options].some((o) => o.value === want)) {
+    const o = document.createElement("option");      // chosen before, not plugged in now
+    o.value = want;
+    o.dataset.pad = "1";
+    o.textContent = t("pad_absent", t("pad_sdl_unknown", want.slice(1)));
+    sel.append(o);
+  }
+  sel.value = want;
+}
+async function readPads(force = false) {
+  if (padsBusy || (!force && Date.now() - padsAt < 3000)) return;
+  padsBusy = true;
+  try {
+    pads = await invoke("pads");
+    padsAt = Date.now();
+    if (settings) showPads();
+  } catch (e) {
+    // "running": a game started from here has the controllers; the list stays as it was.
+  } finally {
+    padsBusy = false;
+  }
 }
 
 async function refresh() {
@@ -739,9 +795,14 @@ $("stop").addEventListener("click", async () => {
 for (const b of document.querySelectorAll("[data-open]"))
   b.addEventListener("click", () => invoke("open", { what: b.dataset.open }).catch((e) => message(String(e), true)));
 
+// The controllers are read again when the player comes back to the launcher or to the list.
+window.addEventListener("focus", () => readPads());
+$("pad").addEventListener("pointerenter", () => readPads());
+
 listen("partie", async (event) => {
   const { instance, seconds, code } = event.payload;
   await refresh();
+  readPads(true);
   const game = instance > 1 ? instance + " " : "";
   const clean = code === 0 || code === null;
   message(clean ? t("ended", game, duration(seconds)) : t("stopped", game, duration(seconds), code), !clean);
@@ -802,5 +863,5 @@ let firstPage = "player";
 try { firstPage = sessionStorage.getItem("page") || firstPage; } catch {}
 go(firstPage);
 refresh()
-  .then(() => { if (!playable) go("files"); })
+  .then(() => { if (!playable) go("files"); readPads(true); })
   .catch((e) => message(String(e), true));
