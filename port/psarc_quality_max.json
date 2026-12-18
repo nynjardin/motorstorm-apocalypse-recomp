@@ -16,6 +16,16 @@
         "drop": true
       },
       {
+        "from": "<GlobalConfig numViewports=\"2\" videoOutputType=\"DualView\">",
+        "to": "</GlobalConfig>\n",
+        "drop": true
+      },
+      {
+        "from": "<ViewportConfig numViewports=\"2\" videoOutputType=\"DualView\">",
+        "to": "</ViewportConfig>\n",
+        "drop": true
+      },
+      {
         "from": "<GlobalConfig numViewports=\"1\" videoOutputType=\"2D\">",
         "to": "</GlobalConfig>",
         "set": {
@@ -32,6 +42,77 @@
         "to": "</ViewportConfig>",
         "set": {
           "lodBias": "-3.0",
+          "cullThreshold": "0.002",
+          "shadowCullThreshold": "0.002",
+          "projectedTriangleLengthThreshold": "2.5"
+        }
+      },
+      {
+        "from": "<GlobalConfig numViewports=\"2\" videoOutputType=\"2D\">",
+        "to": "</GlobalConfig>",
+        "set": {
+          "worldQuality": "1",
+          "variableScaling": "false",
+          "LodScaleMin": "1.000000",
+          "LodScaleMax": "1.000000",
+          "EmissionRateMin": "1.000000",
+          "EmissionRateMax": "1.000000",
+          "shadowFadeDistModifier": "3.0",
+          "numShadowSplits": "4",
+          "shadowMapScale": "1.00000",
+          "dither": "true",
+          "ParticleLimitScalar": "1.000000",
+          "lodBias": "2.0"
+        }
+      },
+      {
+        "from": "<ViewportConfig numViewports=\"2\" videoOutputType=\"2D\">",
+        "to": "</ViewportConfig>",
+        "set": {
+          "lodBias": "-3.0",
+          "minimumLod": "-1",
+          "cullThreshold": "0.002",
+          "shadowCullThreshold": "0.002",
+          "projectedTriangleLengthThreshold": "2.5"
+        }
+      },
+      {
+        "from": "<GlobalConfig numViewports=\"3\" videoOutputType=\"2D\">",
+        "to": "</GlobalConfig>",
+        "set": {
+          "variableScaling": "false",
+          "LodScaleMin": "1.000000",
+          "LodScaleMax": "1.000000",
+          "shadowFadeDistModifier": "3.0"
+        }
+      },
+      {
+        "from": "<ViewportConfig numViewports=\"3\" videoOutputType=\"2D\">",
+        "to": "</ViewportConfig>",
+        "set": {
+          "lodBias": "-3.0",
+          "minimumLod": "-1",
+          "cullThreshold": "0.002",
+          "shadowCullThreshold": "0.002",
+          "projectedTriangleLengthThreshold": "2.5"
+        }
+      },
+      {
+        "from": "<GlobalConfig numViewports=\"4\" videoOutputType=\"2D\">",
+        "to": "</GlobalConfig>",
+        "set": {
+          "variableScaling": "false",
+          "LodScaleMin": "1.000000",
+          "LodScaleMax": "1.000000",
+          "shadowFadeDistModifier": "3.0"
+        }
+      },
+      {
+        "from": "<ViewportConfig numViewports=\"4\" videoOutputType=\"2D\">",
+        "to": "</ViewportConfig>",
+        "set": {
+          "lodBias": "-3.0",
+          "minimumLod": "-1",
           "cullThreshold": "0.002",
           "shadowCullThreshold": "0.002",
           "projectedTriangleLengthThreshold": "2.5"
