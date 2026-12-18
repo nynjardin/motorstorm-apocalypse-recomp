@@ -36,8 +36,8 @@ multiplayer on a local network.
   [SDL 2](https://github.com/libsdl-org/SDL), built into the exe, with rumble; no DS4Windows or
   Steam Input needed. The launcher lists the controllers plugged in by name, to pick the one the game
   reads. Tried with an Xbox controller; a PlayStation or Switch controller has not been tried yet.
-- **Split screen** (up to four players on one PC, Quick Race): the second player joins with START on
-  their controller. With two players each view is widened on a wide screen like the
+- **Split screen** (up to four players on one PC, Wreckreation > Quick Race): the second player
+  joins with START on their controller. With two players each view is widened on a wide screen like the
   single-player race; the motion blur, frame generation and temporal anti-aliasing turn themselves
   off while several views are drawn. With "Everything at maximum" the split screen keeps the
   single-player detail (the console lowered shadows and detail with two to four players). Tried with
