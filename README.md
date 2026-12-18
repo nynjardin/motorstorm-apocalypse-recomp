@@ -36,6 +36,13 @@ multiplayer on a local network.
   [SDL 2](https://github.com/libsdl-org/SDL), built into the exe, with rumble; no DS4Windows or
   Steam Input needed. The launcher lists the controllers plugged in by name, to pick the one the game
   reads. Tried with an Xbox controller; a PlayStation or Switch controller has not been tried yet.
+- **Split screen** (up to four players on one PC, Quick Race): the second player joins with START on
+  their controller. With two players each view is widened on a wide screen like the
+  single-player race; the motion blur, frame generation and temporal anti-aliasing turn themselves
+  off while several views are drawn. With "Everything at maximum" the split screen keeps the
+  single-player detail (the console lowered shadows and detail with two to four players). Tried with
+  two players at 5120x1440 (one of them a scripted controller): 27-30 FPS at maximum, 24 at the
+  start; three and four players have not been tried.
 - **Picture**: any render resolution (`PORT_RES`), textures with their mipmaps, sharper sun shadows
   drawn farther, grass, smoke and dust at full resolution, the game's own motion blur, and an
   "Everything at maximum" distance profile that draws much farther than the console.
@@ -57,7 +64,6 @@ multiplayer on a local network.
 
 ### What is still missing
 
-- Split screen (two players on one PC) has never been tried.
 - Controllers: no wheel, and the keyboard is only a fallback when no controller is plugged in
   (arrows, Z / X / A / S, Enter = START; no key mapping, no mouse).
 - Online play: the PSN libraries answer "offline". Playing over the Internet works only through a
