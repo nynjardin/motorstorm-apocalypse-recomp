@@ -168,8 +168,14 @@ int port_hook_006626C0(ppu_context* c)
     /* Only while the backend shows the scene over the whole width (a race: toolkit patch #97); in the menus
      * everything stays 16:9 between black bands. PORT_ASPECT_ALWAYS=1: whatever the backend says. */
     static const bool s_always = [] { const char* e = std::getenv("PORT_ASPECT_ALWAYS"); return e && *e && *e != '0'; }();
-    const bool ours = ratio > (16.0 / 9.0) * 0.97 && ratio < (16.0 / 9.0) * 1.03 && fov > 0.01 && fov < 3.0 &&
-                      (s_always || rsx_d3d12_wide_scene());
+    /* The two-player split screen (2026-12-18) draws each view in 1/sqrt(2) of the width over half the height
+     * (the title's own pillarbox, PS3 too): its cameras are 16:9 x sqrt(2) = 2.514. The backend stretches the
+     * scene the same way in a race, so they are widened by the same factor (without it: everything twice too
+     * wide in both views). Four players: quarters, 16:9 already. */
+    const double kSplit2 = (16.0 / 9.0) * 1.41421356;
+    const bool shaped = (ratio > (16.0 / 9.0) * 0.97 && ratio < (16.0 / 9.0) * 1.03) ||
+                        (ratio > kSplit2 * 0.99 && ratio < kSplit2 * 1.01);
+    const bool ours = shaped && fov > 0.01 && fov < 3.0 && (s_always || rsx_d3d12_wide_scene());
     if (s_trace) {
         static std::atomic<unsigned> n{0};
         const unsigned k = n.fetch_add(1, std::memory_order_relaxed);
@@ -179,7 +185,7 @@ int port_hook_006626C0(ppu_context* c)
     }
     /* The photo mode shoots this camera into a 16:9 surface in main memory: the backend undoes the
      * widening there (toolkit patch #120), the photo keeps the 16:9 shape of the game's own view. */
-    if (ratio > (16.0 / 9.0) * 0.97 && ratio < (16.0 / 9.0) * 1.03) rsx_d3d12_set_photo_unwiden(ours ? (float)r : 0.0f);
+    if (shaped) rsx_d3d12_set_photo_unwiden(ours ? (float)r : 0.0f);
     if (ours) c->fpr[2] = (double)(float)(ratio * r);
     return 0;
 }
