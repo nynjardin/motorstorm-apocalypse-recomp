@@ -18,7 +18,7 @@ Recomp\
 ├── tools\rpcs3\       RPCS3 portable, with the firmware and the update installed (step 4)
 ├── game_disc\         the game's folder, the one that holds PS3_GAME
 ├── ffmpeg\            optional: movies (include\ and bin\ of an LGPL "shared" build of FFmpeg 8)
-└── sdl2_install\      optional: PlayStation / Switch controllers (made by port\build_sdl2.bat)
+└── sdl2_install\      optional: PlayStation / Switch controllers, steering wheels (made by port\build_sdl2.bat)
 ```
 
 If yours are elsewhere, copy `port\local_paths.example.bat` to `port\local_paths.bat` and write your folders in it. The
@@ -110,7 +110,7 @@ Optional, before `configure`:
 - **movies**: an LGPL "shared" build of [FFmpeg 8](https://github.com/BtbN/FFmpeg-Builds) in `Recomp\ffmpeg`, and
   `avcodec-62.dll`, `avutil-60.dll`, `swresample-6.dll` of its `bin` beside the exe. Without them the movies are skipped;
   the game folder must still have its `PS3_GAME\USRDIR\ui\video` files, or the screen stays black after the warnings;
-- **controllers other than Xbox-type**: the sources of [SDL 2.32.10](https://github.com/libsdl-org/SDL/releases), then
+- **controllers other than Xbox-type, and steering wheels**: the sources of [SDL 2.32.10](https://github.com/libsdl-org/SDL/releases), then
   `port\build_sdl2.bat <their folder>`.
 
 ## 7. Running it
