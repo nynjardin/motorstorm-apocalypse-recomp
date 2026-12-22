@@ -73,8 +73,7 @@ multiplayer on a local network.
 - Small picture defects: lasers thinner than on the PS3, an intermittent white spotlight, some
   reflections and water.
 - A pipeline compiled the first time it is met still costs a short hitch for a new player.
-- Copying the game to another PC has not been tried end to end, and decrypting the game is done by
-  hand with RPCS3.
+- The launcher's installation is new: tried on one PC only, which already had Microsoft's build tools.
 
 ## What is in the repository
 
@@ -90,14 +89,13 @@ SPU images, extracted or modified game files, firmware files, the compiled exe.
 
 ## Releases
 
-The [releases](https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases) hold
-`Launcher.exe` only (built with `launcher\build_public.bat`: our own icon, nothing of the game in
-it), next to the sources of the same version. **The game's exe is not published and will not be**:
-it is the game's own code, translated, and it belongs to its owners. You build it yourself from
-your own copy of the game with the steps below; the launcher then tells you what is missing in the
-game folder.
+The [releases](https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases) hold a zip with two files:
+`Launcher.exe` (built with `launcher\build_public.bat`: our own icon, nothing of the game in it) and
+`install_game.ps1`, the readable script its **Install** button runs. **The game's exe is not published and will not be**:
+it is the game's own code, translated, and it belongs to its owners. The launcher
+builds it on your PC, from your own disc and PS3 firmware: see the first part of [BUILDING.md](BUILDING.md).
 
-## What you need to rebuild it
+## What you need to rebuild it by hand
 
 - Windows 10 or 11, 64-bit, a Direct3D 12 graphics card, a CPU with AVX2 and FMA.
 - Visual Studio with clang-cl, CMake, Ninja, Python 3; Rust and WebView2 for the launcher.

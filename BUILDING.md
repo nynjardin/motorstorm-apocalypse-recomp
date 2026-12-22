@@ -1,5 +1,26 @@
 # Building the port (1.06)
 
+## The easy way: the launcher does it
+
+1. Copy your disc (BCES00484) to the PC, whole: the folder with `PS3_GAME` in it, `PS3_GAME\INSDIR` included (the 1.06
+   update is there).
+2. Download the [PS3 firmware](https://www.playstation.com/en-us/support/hardware/ps3/system-software/) (`PS3UPDAT.PUP`).
+3. Extract the two files of the [latest release](https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases/latest)'s
+   zip, `Launcher.exe` and `install_game.ps1`, into the game's folder, beside `PS3_GAME`. Start the launcher, and in **Files**
+   choose the firmware and press **Install**.
+
+It needs Windows 10 or 11 (64-bit), 16 GB of memory (8 works, slower), about 5 GB on the drive for its work folder, and Microsoft's C++ build
+tools (3 to 6 GB more on the Windows drive), which it installs if you let it. It downloads the other tools itself, has RPCS3
+install the firmware and the update and decrypt two files, translates the game, builds it and puts it in the folder. If it
+stops on an error, press **Try again**: it goes on from there. The details are in `install.log`, in the work folder.
+
+The same without the launcher:
+`powershell -ExecutionPolicy Bypass -File scripts\install_game.ps1 -GameDir <folder> -Firmware <PS3UPDAT.PUP> -InstallTools`
+
+The rest of this page is the same thing by hand, for those who want to change the code.
+
+## By hand
+
 From your own disc to a running game. Count half a day the first time, most of it installing tools; the translation
 takes about five minutes and the first build about twenty.
 

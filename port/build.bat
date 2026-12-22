@@ -68,12 +68,16 @@ rem FFmpeg's headers (movies; its DLLs are loaded at run time): without them the
 set "FFMPEGOPT=-DPS3RECOMP_FFMPEG_RUNTIME=OFF"
 if exist "%PORT_FFMPEG_DIR%\include\libavcodec\avcodec.h" set "FFMPEGOPT=-DPS3RECOMP_FFMPEG_RUNTIME=ON -DPS3RECOMP_FFMPEG_INCLUDE_DIR=%PORT_FFMPEG_DIR:\=/%/include"
 
+rem PORT_NO_WARNINGS=1: a quiet build (scripts\install_game.ps1; the lifted code gives over a million warnings).
+set "WARNF="
+if "%PORT_NO_WARNINGS%"=="1" set "WARNF=/w"
+
 if "%1"=="configure" if exist "%BUILD%\CMakeCache.txt" del "%BUILD%\CMakeCache.txt"
 if not exist "%BUILD%\CMakeCache.txt" (
   cmake -S "%ROOT%." -B "%BUILD%" -G Ninja ^
     -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl ^
     -DCMAKE_BUILD_TYPE=Release ^
-    "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS %PGOF%" "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc %PGOF%" ^
+    "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS %WARNF% %PGOF%" "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc %WARNF% %PGOF%" ^
     "-DPS3RECOMP_DIR=%PS3RECOMP_DIR:\=/%" "-DCMAKE_PREFIX_PATH=%SDL2DIR%" ^
     %FFMPEGOPT% ^
     "-DRECOMP_DIR=%RECOMP%" ^
@@ -82,5 +86,6 @@ if not exist "%BUILD%\CMakeCache.txt" (
 rem SPU: lifted images live in port\spu\ (built by tools\build_spu_workloads.py --images
 rem work\BCES00484\spu_images, which includes the raw WWS job PM wrapped as pm_wwsjob.elf).
 )
-rem Lifted TUs are huge: cap parallelism to keep memory in check.
-cmake --build "%BUILD%" -j 10
+rem Lifted TUs are huge: cap parallelism to keep memory in check (PORT_JOBS=<n>: fewer on a PC with little memory).
+if not defined PORT_JOBS set "PORT_JOBS=10"
+cmake --build "%BUILD%" -j %PORT_JOBS%

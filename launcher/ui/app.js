@@ -28,6 +28,52 @@ const TEXT = {
     folder_title: "The game folder",
     folder_lead: "The launcher uses the folder it is in: to choose another game folder, put Launcher.exe there, beside PS3_GAME.",
     open_folder: "Show in Explorer",
+    install_title: "Install the game",
+    install_title_again: "Install again, or update",
+    install_lead: "The launcher builds the game from your own disc and PS3 firmware. Allow about 30 minutes on a fast PC, more on a modest one, plus the downloads.",
+    install_firmware: "PS3 firmware (PS3UPDAT.PUP)",
+    install_firmware_help: "Free on PlayStation's website.",
+    install_firmware_link: "Open the page",
+    install_choose: "Choose…",
+    install_work: "Work folder",
+    install_work_help: "Tools, sources and build: about 5 GB. Short, without spaces or accents. Left empty: MotorStormBuild, at the root of this drive. It can be deleted afterwards.",
+    install_tools: "Install Microsoft's C++ build tools if they are missing (3 to 6 GB on the Windows drive; Windows asks for permission)",
+    install_start: "Install",
+    install_resume: "Try again",
+    install_stop: "Stop",
+    install_wait: "Keep the launcher open. If you stop, the installation goes on from there next time.",
+    install_step: (n, count, name, percent) => `Step ${n} of ${count}: ${name}${percent ? ` (${percent} %)` : ""}`,
+    install_done: "The game is installed: press Play. The first launch takes about a minute more.",
+    install_log: " Details: install.log in the work folder.",
+    install_steps: {
+      check: "checking the files", download: "downloading the tools", tools: "Microsoft's C++ tools", rpcs3: "firmware and 1.06 update",
+      translate: "translating the game's code", build: "building the game", finish: "putting the game in its folder",
+    },
+    install_errors: {
+      nogame: "The game is not here: put Launcher.exe in the folder that holds PS3_GAME.",
+      region: "This is not the European version (BCES00484): the port only works with that one.",
+      workdir: "This work folder does not suit: choose a short one, without spaces or accents.",
+      noupdate: "The 1.06 update is missing from the game folder (PS3_GAME\\INSDIR, DATA000.PKG to DATA005.PKG): the copy of the disc is not complete.",
+      nofirmware: "Choose the firmware file, PS3UPDAT.PUP.",
+      badfirmware: "This file is not a PS3 firmware.",
+      memory: "This PC does not have enough memory to build the game (8 GB at least).",
+      disk: "Not enough free space (free / needed):",
+      network: "A download failed: check the connection and try again.",
+      download: "A downloaded file is not the expected one: try again.",
+      tool: "One of the tools failed.",
+      compiler: "Microsoft's C++ tools are missing: tick the box above, or install them yourself.",
+      compilerinstall: "Microsoft's C++ tools are still incomplete. Restart the PC, then try again.",
+      permission: "Windows did not get the permission to install Microsoft's tools.",
+      firmwareinstall: "RPCS3 could not install this firmware.",
+      updateinstall: "RPCS3 could not install the game's 1.06 update.",
+      decrypt: "RPCS3 could not decrypt a file.",
+      rpcs3: "RPCS3 did not answer.",
+      translate: "The translation of the game's code failed.",
+      build: "The build failed.",
+      deploy: "The game could not be put in its folder.",
+      stopped: "Installation stopped.",
+      unexpected: "Something unexpected went wrong.",
+    },
     open_save: "Save",
     open_save_tip: "Save, beside the exe: the game's save, the settings, the logs",
     open_log: "Log",
@@ -194,6 +240,52 @@ const TEXT = {
     folder_title: "Le dossier du jeu",
     folder_lead: "Le lanceur utilise le dossier où il se trouve : pour choisir un autre dossier du jeu, y poser Launcher.exe, à côté de PS3_GAME.",
     open_folder: "Ouvrir dans l'Explorateur",
+    install_title: "Installer le jeu",
+    install_title_again: "Réinstaller ou mettre à jour",
+    install_lead: "Le lanceur fabrique le jeu à partir de votre disque et du firmware PS3. Comptez environ 30 minutes sur un PC rapide, plus sur un PC modeste, sans les téléchargements.",
+    install_firmware: "Firmware PS3 (PS3UPDAT.PUP)",
+    install_firmware_help: "Gratuit sur le site de PlayStation.",
+    install_firmware_link: "Ouvrir la page",
+    install_choose: "Choisir…",
+    install_work: "Dossier de travail",
+    install_work_help: "Outils, sources et compilation : environ 5 Go. Court, sans espace ni accent. Vide : MotorStormBuild, à la racine de ce disque. Il peut être supprimé ensuite.",
+    install_tools: "Installer les outils C++ de Microsoft s'ils manquent (3 à 6 Go sur le disque de Windows ; Windows demande l'autorisation)",
+    install_start: "Installer",
+    install_resume: "Réessayer",
+    install_stop: "Arrêter",
+    install_wait: "Laissez le lanceur ouvert. Si vous arrêtez, l'installation reprendra où elle en était.",
+    install_step: (n, count, name, percent) => `Étape ${n} sur ${count} : ${name}${percent ? ` (${percent} %)` : ""}`,
+    install_done: "Le jeu est installé : appuyez sur Jouer. Le premier lancement prend environ une minute de plus.",
+    install_log: " Détails : install.log dans le dossier de travail.",
+    install_steps: {
+      check: "vérification des fichiers", download: "téléchargement des outils", tools: "outils C++ de Microsoft", rpcs3: "firmware et mise à jour 1.06",
+      translate: "traduction du code du jeu", build: "compilation du jeu", finish: "mise en place dans le dossier du jeu",
+    },
+    install_errors: {
+      nogame: "Le jeu n'est pas ici : posez Launcher.exe dans le dossier qui contient PS3_GAME.",
+      region: "Ce n'est pas la version européenne (BCES00484) : le portage ne marche qu'avec celle-là.",
+      workdir: "Ce dossier de travail ne convient pas : choisissez-en un court, sans espace ni accent.",
+      noupdate: "La mise à jour 1.06 manque dans le dossier du jeu (PS3_GAME\\INSDIR, DATA000.PKG à DATA005.PKG) : la copie du disque est incomplète.",
+      nofirmware: "Choisissez le fichier du firmware, PS3UPDAT.PUP.",
+      badfirmware: "Ce fichier n'est pas un firmware de PS3.",
+      memory: "Ce PC n'a pas assez de mémoire pour compiler le jeu (8 Go au moins).",
+      disk: "Pas assez de place (libre / nécessaire) :",
+      network: "Un téléchargement a échoué : vérifiez la connexion et réessayez.",
+      download: "Un fichier téléchargé n'est pas celui attendu : réessayez.",
+      tool: "Un des outils a échoué.",
+      compiler: "Les outils C++ de Microsoft manquent : cochez la case ci-dessus, ou installez-les vous-même.",
+      compilerinstall: "Les outils C++ de Microsoft sont encore incomplets. Redémarrez le PC, puis réessayez.",
+      permission: "Windows n'a pas eu l'autorisation d'installer les outils de Microsoft.",
+      firmwareinstall: "RPCS3 n'a pas pu installer ce firmware.",
+      updateinstall: "RPCS3 n'a pas pu installer la mise à jour 1.06 du jeu.",
+      decrypt: "RPCS3 n'a pas pu déchiffrer un fichier.",
+      rpcs3: "RPCS3 n'a pas répondu.",
+      translate: "La traduction du code du jeu a échoué.",
+      build: "La compilation a échoué.",
+      deploy: "Le jeu n'a pas pu être mis dans son dossier.",
+      stopped: "Installation arrêtée.",
+      unexpected: "Une erreur inattendue s'est produite.",
+    },
     open_save: "Sauvegarde",
     open_save_tip: "Save, à côté de l'exe : la sauvegarde du jeu, les réglages, les journaux",
     open_log: "Journal",
@@ -514,6 +606,60 @@ function showChecks() {
   alert.title = t("files_tip");
   badge.textContent = String(bad || warn);
 }
+
+// --- installation (scripts/install_game.ps1, run by the Rust side) ---
+
+let install = { running: false, step: 0, error: "", done: false };
+
+function showInstall() {
+  const busy = install.running;
+  $("install-card").querySelector("h2").textContent = t(playable ? "install_title_again" : "install_title");
+  $("install-form").hidden = busy;
+  $("install-progress").hidden = !busy;
+  $("install-stop").hidden = !busy;
+  $("install-start").hidden = busy;
+  $("install-start").textContent = t(install.error ? "install_resume" : "install_start");
+  if (busy) {
+    $("install-step").textContent = t("install_step", install.step, install.count, t("install_steps")[install.key] || "", install.percent);
+    $("install-bar").value = install.percent;
+  }
+  const result = $("install-result");
+  result.hidden = busy || !(install.error || install.done);
+  result.classList.toggle("bad", !install.done);
+  if (install.done) result.textContent = t("install_done");
+  else if (install.error) {
+    const early = ["nogame", "region", "workdir", "noupdate", "nofirmware", "badfirmware", "memory", "disk", "stopped"].includes(install.error);
+    result.textContent = (t("install_errors")[install.error] || install.error) + (install.detail ? " " + install.detail : "") + (early ? "" : t("install_log"));
+  }
+  if (busy) $("play").disabled = true;
+}
+
+listen("install", async (event) => {
+  const ended = install.running && !event.payload.running;
+  install = event.payload;
+  if (ended) { await refresh(); readPads(true); }
+  showInstall();
+});
+$("install-start").addEventListener("click", async () => {
+  const firmware = $("install-firmware").value, work = $("install-work").value;
+  try { localStorage.setItem("install", JSON.stringify({ firmware, work })); } catch {}
+  install = { running: true, step: 1, count: 7, key: "check", percent: 0, error: "", done: false };
+  showInstall();
+  try { await invoke("install_start", { firmware, work, tools: $("install-tools").checked }); }
+  catch (e) { install = { running: false, error: "", done: false }; showInstall(); message(String(e), true); }
+});
+$("install-stop").addEventListener("click", () => invoke("install_stop"));
+for (const what of ["firmware", "work"])
+  $(`install-${what}-pick`).addEventListener("click", async (e) => {
+    e.preventDefault();
+    const path = await invoke("install_pick", { what: what === "work" ? "folder" : what });
+    if (path) $(`install-${what}`).value = path;
+  });
+try {
+  const kept = JSON.parse(localStorage.getItem("install") || "{}");
+  $("install-firmware").value = kept.firmware || "";
+  $("install-work").value = kept.work || "";
+} catch {}
 
 // --- Dev settings ---
 
@@ -1009,6 +1155,8 @@ async function refresh() {
   showAddresses(s.addresses, s.default_ip);
   showButtons();
   message(playable ? "" : t("missing"), !playable);
+  install = await invoke("install_state");
+  showInstall();
 }
 
 function readPage() {

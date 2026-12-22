@@ -25,6 +25,7 @@ param(
     [string]$GameDir = '',           # default: PS3_VFS_ROOT of port\local_paths.bat
     [string]$Exe = '',
     [string]$Launcher = '',          # default: the one launcher\build.bat makes
+    [switch]$KeepLauncher,           # the launcher in the folder stays (it is the one that runs scripts\install_game.ps1)
     [switch]$NoData
 )
 $ErrorActionPreference = 'Stop'
@@ -46,6 +47,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $GameDir 'PS3_GAME\USRDIR\ms3.psarc'
 # "Launcher" is a common process name: only one that runs from this game folder counts (Lanceur.exe
 # is the launcher's name of before 2026-11-25, left in place by this script: nothing is deleted).
 $busy = Get-Process MotorStormApocalypse, Launcher, Lanceur -ErrorAction SilentlyContinue |
+    Where-Object { -not $KeepLauncher -or $_.ProcessName -eq 'MotorStormApocalypse' } |
     Where-Object { $_.ProcessName -eq 'MotorStormApocalypse' -or ($_.Path -and $_.Path.StartsWith($GameDir, [StringComparison]::OrdinalIgnoreCase)) }
 if ($busy) { throw 'the game or the launcher is running: close them first' }
 $data = Join-Path $GameDir 'recomp'
@@ -79,7 +81,10 @@ if (-not (Test-Path -LiteralPath $bak) -or -not (Get-ChildItem -LiteralPath $bak
     Write-Host "  previous exe / launcher / EBOOT.elf / psarc_patches.bin kept in $bak"
 }
 Put $Exe (Join-Path $GameDir 'MotorStormApocalypse.exe')
-Put $Launcher (Join-Path $GameDir 'Launcher.exe')
+if (-not $KeepLauncher) {
+    Put $Launcher (Join-Path $GameDir 'Launcher.exe')
+    Put (Join-Path $PSScriptRoot 'install_game.ps1') (Join-Path $GameDir 'install_game.ps1')      # its "Install the game" page runs it
+}
 # The licences of the third-party code built into the exe (ps3recomp, AMD FSR 1.0: MIT, the notice must travel with it).
 Put (Join-Path $repo 'toolkit\NOTICE.md') (Join-Path $data 'THIRD_PARTY_NOTICES.md')
 # The Visual C++ runtime the game exe imports, beside it: the folder then starts on a PC that has no

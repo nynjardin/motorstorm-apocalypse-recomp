@@ -259,6 +259,33 @@
       <section data-page="files" hidden>
         <h1 data-i18n="folder_title">The game folder</h1>
         <p class="lead" data-i18n="folder_lead">The launcher uses the folder it is in: to choose another game folder, put Launcher.exe there, beside PS3_GAME.</p>
+        <div class="card" id="install-card">
+          <h2 data-i18n="install_title">Install the game</h2>
+          <p class="hint" data-i18n="install_lead">The launcher builds the game from your own disc and PS3 firmware. Allow about 30 minutes on a fast PC, more on a modest one, plus the downloads.</p>
+          <div id="install-form">
+            <label class="field">
+              <span data-i18n="install_firmware">PS3 firmware (PS3UPDAT.PUP)</span>
+              <div class="pick"><input type="text" id="install-firmware" spellcheck="false"><button class="ghost" id="install-firmware-pick" data-i18n="install_choose">Choose…</button></div>
+              <small><span data-i18n="install_firmware_help">Free on PlayStation's website.</span> <a href="#" data-open="firmware" data-i18n="install_firmware_link">Open the page</a></small>
+            </label>
+            <label class="field">
+              <span data-i18n="install_work">Work folder</span>
+              <div class="pick"><input type="text" id="install-work" spellcheck="false"><button class="ghost" id="install-work-pick" data-i18n="install_choose">Choose…</button></div>
+              <small data-i18n="install_work_help">Tools, sources and build: about 5 GB. Short, without spaces or accents. Left empty: MotorStormBuild, at the root of this drive. It can be deleted afterwards.</small>
+            </label>
+            <label class="check"><input type="checkbox" id="install-tools" checked> <span data-i18n="install_tools">Install Microsoft's C++ build tools if they are missing (3 to 6 GB on the Windows drive; Windows asks for permission)</span></label>
+          </div>
+          <div id="install-progress" hidden>
+            <p id="install-step"></p>
+            <progress id="install-bar" max="100" value="0"></progress>
+            <p class="hint" data-i18n="install_wait">Keep the launcher open. If you stop, the installation goes on from there next time.</p>
+          </div>
+          <p class="install-result" id="install-result" hidden></p>
+          <div class="side-buttons">
+            <button id="install-start" data-i18n="install_start">Install</button>
+            <button class="ghost" id="install-stop" data-i18n="install_stop" hidden>Stop</button>
+          </div>
+        </div>
         <div class="card">
           <ul class="checks" id="checks"></ul>
         </div>

@@ -547,7 +547,32 @@ struct Launcher {
     games: Mutex<HashMap<u32, Child>>,
     /// The game's `--wheel-watch` while the steering wheel page is shown.
     watch: Mutex<Option<Child>>,
+    install: Mutex<Install>,
 }
+
+/// The installation of the game: install_game.ps1, beside the launcher (scripts/install_game.ps1 of the repository; a file
+/// of its own, so that anyone can read what it does). It says where it is with "@..." lines.
+#[derive(Default)]
+struct Install {
+    child: Option<Child>,
+    stopped: bool,
+    state: InstallState,
+}
+
+#[derive(Clone, Default, Serialize)]
+struct InstallState {
+    running: bool,
+    /// 1..count, its key ("check", "download"...) and how far it is, 0-100.
+    step: u32,
+    count: u32,
+    key: String,
+    percent: u32,
+    done: bool,
+    /// What went wrong: a key the page has a text for, and a detail (a path, a message).
+    error: String,
+    detail: String,
+}
+const INSTALL_SCRIPT: &str = "install_game.ps1";
 
 #[derive(Serialize)]
 struct Check {
@@ -674,15 +699,15 @@ fn checks(folder: &Path, fr: bool) -> Vec<Check> {
             "Le lanceur doit être à la racine du dossier du jeu, à côté de PS3_GAME.",
         ),
     );
-    add(has(folder.join(GAME_EXE)), true, GAME_EXE, tr(fr, "Put it beside the launcher.", "À poser à côté du lanceur."));
+    add(has(folder.join(GAME_EXE)), true, GAME_EXE, tr(fr, "The installation above builds it.", "L'installation ci-dessus le fabrique."));
     add(
         has(data.join("EBOOT.elf")),
         true,
         "recomp\\EBOOT.elf",
         tr(
             fr,
-            "The decrypted executable of the game's 1.06 update (the one the game folder is built for): rpcs3.exe --decrypt on the EBOOT.BIN of the update, then copy it here.",
-            "L'exécutable déchiffré de la mise à jour 1.06 du jeu (celle pour laquelle le dossier est construit) : rpcs3.exe --decrypt sur l'EBOOT.BIN de la mise à jour, puis le copier ici.",
+            "The decrypted executable of the game's 1.06 update: the installation above puts it here.",
+            "L'exécutable déchiffré de la mise à jour 1.06 du jeu : l'installation ci-dessus le met ici.",
         ),
     );
     // The update's six data archives, where the title looks for them (port/portable.cpp checks the last one).
@@ -693,8 +718,8 @@ fn checks(folder: &Path, fr: bool) -> Vec<Check> {
         "recomp\\dev_hdd0\\game\\BLES00000\\USRDIR\\ms3patchv0101..0106.psarc",
         tr(
             fr,
-            "The six data archives of the 1.06 update (from its packages): without them the game does not start.",
-            "Les six archives de données de la mise à jour 1.06 (issues de ses paquets) : sans elles le jeu ne démarre pas.",
+            "The six data archives of the 1.06 update, without which the game does not start: the installation above puts them here.",
+            "Les six archives de données de la mise à jour 1.06, sans lesquelles le jeu ne démarre pas : l'installation ci-dessus les met ici.",
         ),
     );
     add(
@@ -982,6 +1007,138 @@ fn window_icon(folder: &Path) -> Option<tauri::image::Image<'static>> {
 
 /// Shows a place of the game folder: "dossier", "sauvegarde", "journal"; "maj": the repository's page.
 #[tauri::command]
+fn install_state(launcher: State<Launcher>) -> InstallState {
+    launcher.install.lock().unwrap().state.clone()
+}
+
+/// A file or folder chosen by the player: "firmware" (PS3UPDAT.PUP) or "folder" (where the build goes).
+#[tauri::command]
+async fn install_pick(what: String) -> Option<String> {
+    let picked = if what == "firmware" {
+        rfd::AsyncFileDialog::new().add_filter("PS3UPDAT.PUP", &["pup"]).pick_file().await
+    } else {
+        rfd::AsyncFileDialog::new().pick_folder().await
+    };
+    picked.map(|f| f.path().display().to_string())
+}
+
+/// Starts the installation in this folder. Each change of its state is an "install" event.
+#[tauri::command]
+fn install_start(app: tauri::AppHandle, launcher: State<Launcher>, firmware: String, work: String, tools: bool) -> Result<(), String> {
+    use std::io::BufRead;
+    if !launcher.games.lock().unwrap().is_empty() {
+        return Err(tr(launcher.settings.lock().unwrap().fr(), "Close the game first.", "Fermez d'abord le jeu.").into());
+    }
+    let mut install = launcher.install.lock().unwrap();
+    if install.state.running {
+        return Ok(());
+    }
+    end_watch(&mut launcher.watch.lock().unwrap()); // it holds the game's exe
+    let script = launcher.folder.join(INSTALL_SCRIPT);
+    if !script.is_file() {
+        return Err(tr(
+            launcher.settings.lock().unwrap().fr(),
+            "install_game.ps1 is missing: extract it from the downloaded zip, beside Launcher.exe.",
+            "Il manque install_game.ps1 : extrayez-le du zip téléchargé, à côté de Launcher.exe.",
+        )
+        .into());
+    }
+    let mut command = Command::new("powershell.exe");
+    command.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script);
+    command.arg("-GameDir").arg(&launcher.folder).args(["-Version", VERSION]);
+    for (name, value) in [("-Firmware", &firmware), ("-WorkDir", &work)] {
+        if !value.trim().is_empty() {
+            command.arg(name).arg(value.trim());
+        }
+    }
+    if tools {
+        command.arg("-InstallTools");
+    }
+    // LAUNCHER_INSTALL_SOURCE=<zip>: the sources of a version that is not published yet (tests).
+    if let Ok(source) = std::env::var("LAUNCHER_INSTALL_SOURCE") {
+        command.arg("-Source").arg(source);
+    }
+    command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = command.spawn().map_err(|e| format!("powershell.exe : {e}"))?;
+    let out = child.stdout.take();
+    *install = Install { child: Some(child), stopped: false, state: InstallState { running: true, ..Default::default() } };
+    drop(install);
+    std::thread::spawn(move || {
+        let launcher = app.state::<Launcher>();
+        if let Some(out) = out {
+            for line in std::io::BufReader::new(out).split(b'\n') {
+                let Ok(line) = line else { break };
+                let line = String::from_utf8_lossy(&line).trim_end().to_string();
+                let mut words = line.splitn(3, ' ');
+                let (kind, first, rest) = (words.next().unwrap_or(""), words.next().unwrap_or(""), words.next().unwrap_or(""));
+                let mut install = launcher.install.lock().unwrap();
+                let state = &mut install.state;
+                match kind {
+                    "@step" => {
+                        let (count, key) = rest.split_once(' ').unwrap_or((rest, ""));
+                        state.step = first.parse().unwrap_or(0);
+                        state.count = count.parse().unwrap_or(0);
+                        state.key = key.to_string();
+                        state.percent = 0;
+                    }
+                    "@progress" => state.percent = first.parse().unwrap_or(0),
+                    "@error" => {
+                        state.error = first.to_string();
+                        state.detail = rest.to_string();
+                    }
+                    "@done" => state.done = true,
+                    _ => continue,
+                }
+                let state = state.clone();
+                drop(install);
+                let _ = app.emit("install", state);
+            }
+        }
+        let mut install = launcher.install.lock().unwrap();
+        if let Some(mut child) = install.child.take() {
+            let _ = child.wait();
+        }
+        let stopped = install.stopped;
+        let state = &mut install.state;
+        state.running = false;
+        if !state.done && (stopped || state.error.is_empty()) {
+            state.error = if stopped { "stopped" } else { "unexpected" }.to_string();
+            state.detail.clear();
+        }
+        let state = state.clone();
+        drop(install);
+        let _ = app.emit("install", state);
+    });
+    Ok(())
+}
+
+/// Stops the installation and what it started (compilers, RPCS3); started again, it goes on from the last finished step.
+fn end_install(launcher: &Launcher) {
+    let mut install = launcher.install.lock().unwrap();
+    let Some(id) = install.child.as_ref().map(|c| c.id()) else { return };
+    install.stopped = true;
+    drop(install);
+    let mut command = Command::new("taskkill.exe");
+    command.args(["/T", "/F", "/PID", &id.to_string()]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let _ = command.status();
+}
+
+#[tauri::command]
+async fn install_stop(app: tauri::AppHandle) {
+    let _ = tauri::async_runtime::spawn_blocking(move || end_install(&app.state::<Launcher>())).await;
+}
+
+#[tauri::command]
 fn open(launcher: State<Launcher>, what: String) -> Result<(), String> {
     let user = launcher.folder.join(USER);
     let fr = launcher.settings.lock().unwrap().fr();
@@ -1004,6 +1161,7 @@ fn open(launcher: State<Launcher>, what: String) -> Result<(), String> {
             ("notepad", log)
         }
         "maj" => ("explorer", PathBuf::from(UPDATE_PAGE)),
+        "firmware" => ("explorer", PathBuf::from("https://www.playstation.com/en-us/support/hardware/ps3/system-software/")),
         _ => return Err(format!("{} {what}", tr(fr, "Unknown place:", "Lieu inconnu :"))),
     };
     Command::new(program).arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
@@ -1029,11 +1187,12 @@ fn main() {
         settings: Mutex::new(settings),
         games: Mutex::new(HashMap::new()),
         watch: Mutex::new(None),
+        install: Mutex::new(Install::default()),
         folder,
     };
     tauri::Builder::default()
         .manage(launcher)
-        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background, pads, wheel_watch, wheel_unwatch, wheel_push])
+        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background, pads, wheel_watch, wheel_unwatch, wheel_push, install_state, install_pick, install_start, install_stop])
         .setup(move |app| {
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(title)
@@ -1046,6 +1205,11 @@ fn main() {
             window.build()?;
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("the launcher's window");
+        .build(tauri::generate_context!())
+        .expect("the launcher's window")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                end_install(&app.state::<Launcher>());
+            }
+        });
 }
