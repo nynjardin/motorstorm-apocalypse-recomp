@@ -13,7 +13,44 @@ network).
 port's sources, the launcher, the scripts and our changes to ps3recomp. You need your own disc of
 the game and the firmware of your own console to use it.
 
-## Status (18 December 2026)
+## What's new (December 2026)
+
+- **The launcher installs the game** (0.8.0 and later): choose your PS3 firmware, press **Install**,
+  and it builds the game from your own disc. Use
+  [the latest release](https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases/latest):
+  0.8.0 to 0.8.2 stopped on a download error, fixed in 0.8.3.
+- **Steering wheels with force feedback**, whatever the brand: in testing, see below.
+- **Split screen**: the second player can join, and the views use the whole width of a wide screen.
+- **PlayStation, Switch and DirectInput controllers**, without DS4Windows or Steam Input.
+- **Picture**: AMD FSR 3.1 temporal anti-aliasing, SMAA, the game's own motion blur, sharp grass and
+  distant ground, cleaner vehicles with frame generation.
+- **Frame rate**: 30, 60, 144 or unlimited.
+
+## In testing
+
+These are in the current sources, but not proven yet. If you try one, please say how it went in an
+[issue](https://github.com/nynjardin/motorstorm-apocalypse-recomp/issues), even when it works.
+
+| Feature | Tried so far | Not tried yet |
+|---|---|---|
+| Steering wheels, force feedback | a simulated wheel and simulated motors | any real wheel, separate pedals, split screen with a wheel |
+| Installation by the launcher | one PC, which already had Microsoft's build tools | installing those tools, decrypting the two files inside the installer, another PC |
+| PlayStation, Switch and DirectInput controllers | the Xbox controller only | a real controller of these types |
+| Split screen | two players, one of them a scripted controller | a real second controller, three and four players |
+
+**Trying a steering wheel:** it is off until you choose your wheel in the launcher, "Steering wheel" page.
+The game then sees a Logitech G27, and your wheel's axes and buttons are passed to it.
+
+1. Check the steering, the pedals and the buttons on that page.
+2. Set the force feedback to 10 % (the default is 30 %), above all on a direct drive wheel.
+3. Keep your hands clear of the spokes and press the test button: the wheel should pull gently to the
+   **left**. If it goes right, tick "Inverted".
+4. Raise the force little by little.
+
+Reports go to [issue 3](https://github.com/nynjardin/motorstorm-apocalypse-recomp/issues/3): the
+wheel's model, what was wrong, and the `[wheel]` lines of `Save\run.log`.
+
+## Status (23 December 2026)
 
 The game is playable from start to finish: menus, every race of the 1.06 update, photo mode,
 multiplayer on a local network.
@@ -64,8 +101,6 @@ multiplayer on a local network.
 
 ### What is still missing
 
-- Steering wheels: experimental (launcher, "Steering wheel" page: choose the pedals and buttons, set the force feedback),
-  never tried yet on a real wheel. Start with a low force, above all on a direct drive wheel.
 - Controllers: the keyboard is only a fallback when no controller is plugged in
   (arrows, Z / X / A / S, Enter = START; no key mapping, no mouse).
 - Online play: the PSN libraries answer "offline". Playing over the Internet works only through a
@@ -73,7 +108,6 @@ multiplayer on a local network.
 - Small picture defects: lasers thinner than on the PS3, an intermittent white spotlight, some
   reflections and water.
 - A pipeline compiled the first time it is met still costs a short hitch for a new player.
-- The launcher's installation is new: tried on one PC only, which already had Microsoft's build tools.
 
 ## What is in the repository
 
