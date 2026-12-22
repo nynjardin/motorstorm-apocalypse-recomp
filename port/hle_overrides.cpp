@@ -776,10 +776,12 @@ static const void* ps3_ffmpeg_get(void) { return nullptr; }   /* built without t
 #endif
 
 extern "C" void port_register_jpgenc(void);   /* jpg_enc.cpp */
+extern "C" void port_register_wheel(void);    /* usb_wheel.cpp (PORT_WHEEL) */
 
 extern "C" void port_register_hle_overrides(void)
 {
     port_register_jpgenc();
+    port_register_wheel();
     ps3_hle_register_ctx(0x838FA4F0u, "cellSpursTryJoinTask2", port_cellSpursTryJoinTask2);
     ps3_hle_register_ctx(0xE0A6DBE4u, "_cellSpursSendSignal", port_cellSpursSendSignal);
     if (!std::getenv("PORT_NETCTL_TOOLKIT"))
