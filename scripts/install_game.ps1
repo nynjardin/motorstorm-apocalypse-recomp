@@ -27,6 +27,8 @@ param(
     [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7 (or a program it started), this one inherits its module folders and finds no Get-FileHash: its own first.
+$env:PSModulePath = "$PSHOME\Modules;$env:PSModulePath"
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 # The PC must not go to sleep meanwhile (ES_CONTINUOUS | ES_SYSTEM_REQUIRED, until this process ends).
 [void](Add-Type -PassThru -Name Power -Namespace Install -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);')::SetThreadExecutionState([uint32]2147483649)
@@ -73,6 +75,12 @@ function Run([string]$exe, [string[]]$arguments, [scriptblock]$each = $null) {  
     & $exe @arguments 2>&1 | ForEach-Object { $l = "$_"; Log $l; if ($each) { & $each $l } }
     $LASTEXITCODE
 }
+function Move-New([string]$from, [string]$to) {             # new files: an antivirus may still be reading them, for some seconds
+    foreach ($try in 1..40) {
+        try { Move-Item -LiteralPath $from $to -Force; return }
+        catch { if ($try -eq 40) { throw }; if ($try -eq 1) { Log "waiting: $_" }; Start-Sleep -Milliseconds 500 }
+    }
+}
 function Get-Checked([string]$url, [string]$sha256, [string]$to) {
     if ((Test-Path -LiteralPath $to) -and (Get-FileHash -LiteralPath $to).Hash -eq $sha256) { return }
     Say "downloading $url"
@@ -81,7 +89,7 @@ function Get-Checked([string]$url, [string]$sha256, [string]$to) {
         catch { Log "$_"; if ($try -eq 3) { Fail 'network' "$url : $($_.Exception.Message)" }; Start-Sleep 3 }
     }
     if ($sha256 -and (Get-FileHash -LiteralPath "$to.part").Hash -ne $sha256) { Fail 'download' $url }
-    Move-Item -LiteralPath "$to.part" $to -Force
+    Move-New "$to.part" $to
 }
 function Expand([string]$zip, [string]$to) {                # whole or not at all
     $tmp = "$to.part"
@@ -89,9 +97,9 @@ function Expand([string]$zip, [string]$to) {                # whole or not at al
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
     $inside = @(Get-ChildItem -LiteralPath $tmp)
     if ($inside.Count -eq 1 -and $inside[0].PSIsContainer) {        # a zip with one folder in it: that folder
-        Move-Item -LiteralPath $inside[0].FullName $to
+        Move-New $inside[0].FullName $to
         Remove-Item -LiteralPath $tmp -Recurse -Force
-    } else { Move-Item -LiteralPath $tmp $to }
+    } else { Move-New $tmp $to }
 }
 function Free-GB([string]$path) { [Math]::Round((New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($path))).AvailableFreeSpace / 1GB, 1) }
 function Sfo-Has([string]$sfo, [string]$text) {
