@@ -36,7 +36,7 @@ $ProgressPreference = 'SilentlyContinue'                    # Invoke-WebRequest 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$Repo = 'https://codeload.github.com/nynjardin/motorstorm-apocalypse-recomp/zip'
+$SourceUrl = 'https://codeload.github.com/nynjardin/motorstorm-apocalypse-recomp/zip'
 $Downloads = @{
     python = @('https://www.nuget.org/api/v2/package/python/3.12.10',
         '0eb85c2dfccccf1b17352de4c397f69194035b7d37149eacc16f1147d93de3b8')
@@ -174,7 +174,7 @@ function Install {
     if (-not (Test-Path "$top\sources.done")) {
         $zip = $Source
         if (-not $zip -or $zip -match '^https://') {
-            if (-not $zip) { $zip = "$Repo/$(if ($Version -match '^\d') { "refs/tags/v$Version" } else { "refs/heads/$Version" })" }
+            if (-not $zip) { $zip = "$SourceUrl/$(if ($Version -match '^\d') { "refs/tags/v$Version" } else { "refs/heads/$Version" })" }
             Remove-Item "$dl\repository.zip" -ErrorAction SilentlyContinue
             Get-Checked $zip '' "$dl\repository.zip"
             $zip = "$dl\repository.zip"
