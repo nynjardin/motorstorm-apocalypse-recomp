@@ -1,4 +1,4 @@
-/* usb_wheel.cpp -- PORT_WHEEL=fake: the title sees a Logitech G27 on its USB port.
+/* usb_wheel.cpp -- PORT_WHEEL: the title sees a Logitech G27 on its USB port.
  *
  * The title carries Logitech's own PS3 wheel driver, which talks to the wheel through cellUsbd: it registers itself
  * (cellUsbdRegisterExtraLdd2, vendor 046D products C283-C29B), is asked "is this yours?" (probe), sets the wheel up
@@ -7,17 +7,18 @@
  * console's, so the eleven functions the title imports are answered here instead, and only with PORT_WHEEL set:
  * without it nothing is registered and the title behaves exactly as before.
  *
- * Step 1 (this file): the wheel is moved by a text file, WHEEL_FILE=<path>, one line:
- *     <steering -1000..1000> <throttle 0..1000> <brake 0..1000> <clutch 0..1000> [buttons, hex] [hat 0-7, 8 = released]
- * and the force feedback commands are written to the log. A real wheel (SDL2) comes next.
- *
- * Buttons: 0001 cross, 0002 square, 0004 circle, 0008 triangle, 0010 right paddle (R1), 0020 left paddle (L1),
- * 0040 R2, 0080 L2, 0100 select, 0200 start, 0400 R3, 0800 L3.
+ * The wheel behind it:
+ *   PORT_WHEEL=auto | <VID>:<PID>   the player's own wheel, read through SDL2 (wheel_sdl.cpp); plugged in and out as it is.
+ *   PORT_WHEEL=fake                 none (tests): WHEEL_FILE=<path> moves it, one line:
+ *       <steering -1000..1000> <throttle 0..1000> <brake 0..1000> <clutch 0..1000> [buttons, hex] [hat 0-7, 8 = released]
+ *     or "x" = unplugged. Buttons: wheel.h.
+ * The force feedback commands are only written to the log (step 3: to the wheel).
  *
  * Threads: every callback into the title comes from one host thread (the console's USB thread); nothing is called
  * back from inside a cellUsbd call, whose caller may hold the driver's locks. */
 
 #include "ppu_recomp.h"
+#include "wheel.h"
 
 #include <atomic>
 #include <condition_variable>
@@ -44,6 +45,7 @@ constexpr uint32_t DEVICE_ID = 1;
 constexpr uint32_t PIPE_CONTROL = 1, PIPE_IN = 2, PIPE_OUT = 3;
 constexpr uint16_t VENDOR = 0x046D, PRODUCT = 0xC29B;
 constexpr uint32_t STALL = 4;                      /* completion code: the device refused the request */
+constexpr uint32_t NO_ANSWER = 5;                  /* ... the device is gone */
 constexpr DWORD    REPORT_MS = 4;
 
 /* The G27's descriptors: device, configuration, interface, HID, interrupt IN 0x81, interrupt OUT 0x01. */
@@ -86,29 +88,46 @@ void ret(ppu_context* c, uint32_t v)
 
 /* ---- the wheel ---- */
 
-struct Wheel { int steering = 0, throttle = 0, brake = 0, clutch = 0; unsigned buttons = 0, hat = 8; };
-
 int clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-void read_wheel_file(Wheel& w)
+bool g_real;                                       /* the player's wheel, not WHEEL_FILE */
+
+/* false: unplugged */
+bool read_wheel_file(Wheel& out)
 {
+    static Wheel w;
+    static bool plugged = true;
     static const char* path = std::getenv("WHEEL_FILE");
     static DWORD next = 0;
     const DWORD now = GetTickCount();
-    if (!path || !*path || (LONG)(now - next) < 0) return;
+    if (!path || !*path || (LONG)(now - next) < 0) { out = w; return plugged; }
     next = now + 20;
-    FILE* f = std::fopen(path, "r");
-    if (!f) return;
-    Wheel n;
-    if (std::fscanf(f, "%d %d %d %d %x %u", &n.steering, &n.throttle, &n.brake, &n.clutch, &n.buttons, &n.hat) >= 1) w = n;
-    std::fclose(f);
+    if (FILE* f = std::fopen(path, "r")) {
+        char line[96] = "";
+        int s, t = 0, b = 0, c = 0;
+        Wheel n;
+        if (std::fgets(line, sizeof line, f)) {
+            if (std::sscanf(line, "%d %d %d %d %x %u", &s, &t, &b, &c, &n.buttons, &n.hat) >= 1) {
+                n.steering = s / 1000.0f; n.throttle = t / 1000.0f; n.brake = b / 1000.0f; n.clutch = c / 1000.0f;
+                w = n;
+                plugged = true;
+            } else if (line[0] == 'x') {
+                plugged = false;
+            }
+        }
+        std::fclose(f);
+    }
+    out = w;
+    return plugged;
 }
+
+bool read_wheel(Wheel& w) { return g_real ? wheel_sdl_read(w) : read_wheel_file(w); }
 
 /* The G27's native report, as the title's driver takes it apart (func_007EC1B8). A pedal at rest reads 0xFF. */
 void make_report(const Wheel& w, uint8_t r[11])
 {
-    const unsigned s = (unsigned)clamp(0x2000 + clamp(w.steering, -1000, 1000) * 0x1FFF / 1000, 0, 0x3FFF);
-    auto pedal = [](int v) { return (uint8_t)(255 - clamp(v, 0, 1000) * 255 / 1000); };
+    const unsigned s = (unsigned)clamp(0x2000 + (int)(w.steering * 0x1FFF), 0, 0x3FFF);
+    auto pedal = [](float v) { return (uint8_t)clamp(255 - (int)(v * 255 + 0.5f), 0, 255); };
     std::memset(r, 0, 11);
     r[0] = (uint8_t)((w.hat > 8 ? 8 : w.hat) | (w.buttons & 0xF) << 4);
     r[1] = (uint8_t)(w.buttons >> 4);
@@ -160,6 +179,25 @@ bool plug_in()
     }
 }
 
+/* The wheel is gone: the read under way ends with an error, then the driver is told. */
+void unplug()
+{
+    Read r;
+    bool reading;
+    {
+        std::lock_guard<std::mutex> l(g_lock);
+        r = g_read;
+        reading = g_reading;
+        g_reading = false;
+    }
+    wheel_sdl_in_use(false);
+    if (reading) ppu_guest_call(r.callback, NO_ANSWER, 0, r.arg, 0, 0, 0, 0, 0);
+    const uint32_t ops = g_owner_ops.exchange(0);
+    if (!ops) return;
+    const int32_t detach = (int32_t)ppu_guest_call(vm_read32(ops + 12), DEVICE_ID, 0, 0, 0, 0, 0, 0, 0);
+    std::fprintf(stderr, "[wheel] detach -> %d\n", detach);
+}
+
 DWORD WINAPI usb_thread(void*)
 {
     Wheel wheel;
@@ -173,8 +211,13 @@ DWORD WINAPI usb_thread(void*)
             std::lock_guard<std::mutex> l(g_lock);
             drivers = g_ldds;
         }
-        if (!plugged && drivers > tried) {
+        if (!read_wheel(wheel)) {
+            if (plugged) unplug();
+            plugged = false;
+            tried = 0;
+        } else if (!plugged && drivers > tried) {
             Sleep(100);                            /* let the driver finish registering */
+            reports = 0;
             plugged = plug_in();
             tried = drivers;
         }
@@ -194,16 +237,19 @@ DWORD WINAPI usb_thread(void*)
         {
             std::lock_guard<std::mutex> l(g_lock);
             if (!g_reading) continue;
+            if (!plugged) continue;
             r = g_read;
             g_reading = false;
         }
         last_report = GetTickCount();
-        read_wheel_file(wheel);
         uint8_t report[11];
         make_report(wheel, report);
         const uint32_t n = r.length < sizeof report ? r.length : (uint32_t)sizeof report;
         for (uint32_t i = 0; i < n; i++) vm_write8(r.buffer + i, report[i]);
-        if (reports++ == 0) std::fprintf(stderr, "[wheel] first report read by the title (%u of %u bytes)\n", n, r.length);
+        if (reports++ == 0) {
+            std::fprintf(stderr, "[wheel] first report read by the title (%u of %u bytes)\n", n, r.length);
+            wheel_sdl_in_use(true);
+        }
         ppu_guest_call(r.callback, 0, n, r.arg, 0, 0, 0, 0, 0);
     }
 }
@@ -388,7 +434,9 @@ void pool_destroy(ppu_context* c)
 extern "C" void port_register_wheel(void)
 {
     const char* e = std::getenv("PORT_WHEEL");
-    if (!e || std::strcmp(e, "fake") != 0) return;
+    const bool fake = e && std::strcmp(e, "fake") == 0;
+    g_real = !fake && wheel_sdl_setup();
+    if (!fake && !g_real) return;
     g_wake = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     ps3_hle_register_ctx(0xD0E766FEu, "cellUsbdInit", usbd_init);
     ps3_hle_register_ctx(0xBD554BCBu, "cellUsbdRegisterExtraLdd2", usbd_register);
@@ -407,7 +455,7 @@ extern "C" void port_register_wheel(void)
     ps3_hle_register_ctx(0x05C65656u, "sys_mempool_try_allocate_block", pool_try_allocate_block);
     ps3_hle_register_ctx(0x608212FCu, "sys_mempool_free_block", pool_free_block);
     ps3_hle_register_ctx(0x25596F51u, "sys_mempool_get_count", pool_get_count);
-    std::fprintf(stderr, "[wheel] PORT_WHEEL=fake: a Logitech G27 is plugged in (WHEEL_FILE moves it)\n");
+    std::fprintf(stderr, "[wheel] PORT_WHEEL=%s: %s is a Logitech G27 for the title\n", e, fake ? "WHEEL_FILE" : "the steering wheel");
 }
 
 #else

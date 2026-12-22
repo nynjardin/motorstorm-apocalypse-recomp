@@ -119,6 +119,13 @@ struct Settings {
     fps_counter: String,
     /// The controller this game reads: "" = all (the first is player 1), "1".."4" = that one only.
     pad: String,
+    /// The steering wheel (PORT_WHEEL): "" = none, "auto" = the first one, "0EB7:0020" = that device.
+    wheel: String,
+    /// What the controller does beside the wheel (PORT_WHEEL_PAD): "" = helps it, same player; "2" = player 2.
+    wheel_pad: String,
+    /// What the player assigned, per wheel: "0EB7:0020" -> control -> source (port/wheel_sdl.cpp). Only what differs
+    /// from the wheel's defaults.
+    wheel_maps: BTreeMap<String, BTreeMap<String, String>>,
     /// Two games on this PC (tests): each is its own loopback address.
     local_test: bool,
     /// The Dev section: the game's variables that are NOT at their default (NAME -> value). The
@@ -170,6 +177,9 @@ impl Default for Settings {
             glyphs: String::new(),
             fps_counter: String::new(),
             pad: String::new(),
+            wheel: String::new(),
+            wheel_pad: String::new(),
+            wheel_maps: BTreeMap::new(),
             local_test: false,
             dev: BTreeMap::new(),
             rsx_async: true,
@@ -193,6 +203,11 @@ fn valid_variable_name(name: &str) -> bool {
 
 fn valid_ips(list: &str) -> bool {
     list.split(',').map(str::trim).filter(|s| !s.is_empty()).all(|s| s.parse::<std::net::Ipv4Addr>().is_ok())
+}
+
+/// "0EB7:0020": a USB vendor and product.
+fn valid_device(s: &str) -> bool {
+    s.len() == 9 && s.bytes().enumerate().all(|(i, b)| if i == 4 { b == b':' } else { b.is_ascii_hexdigit() })
 }
 
 /// One of the two texts of a message: English unless the launcher is set to French.
@@ -324,6 +339,15 @@ impl Settings {
         }
         if !["", "1", "2", "3", "4", "s1", "s2", "s3", "s4"].contains(&self.pad.as_str()) {
             return Err(format!("{} {}", tr(fr, "Unexpected controller:", "Manette inattendue :"), self.pad));
+        }
+        let source_ok = |s: &str| s.len() <= 48 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '/'));
+        if !(self.wheel.is_empty() || self.wheel == "auto" || valid_device(&self.wheel))
+            || !["", "2"].contains(&self.wheel_pad.as_str())
+            || !self.wheel_maps.iter().all(|(device, map)| {
+                valid_device(device) && map.iter().all(|(control, source)| valid_variable_name(control) && source_ok(source))
+            })
+        {
+            return Err(tr(fr, "Unexpected steering wheel setting.", "Réglage de volant inattendu.").into());
         }
         if !["", "max", "min"].contains(&self.quality.as_str()) {
             return Err(format!("{} {}", tr(fr, "Unexpected distance quality:", "Qualité de distance inattendue :"), self.quality));
@@ -462,6 +486,19 @@ impl Settings {
         } else if let Some(slot) = chosen {
             set("PS3_PAD_SLOTS", &slot.to_string());
         }
+        // The steering wheel: the first game only (one wheel, one player).
+        if !self.wheel.is_empty() && instance < 2 {
+            set("PORT_WHEEL", &self.wheel);
+            if !self.wheel_pad.is_empty() {
+                set("PORT_WHEEL_PAD", &self.wheel_pad);
+            }
+            for (device, map) in &self.wheel_maps {
+                let list: Vec<String> = map.iter().map(|(control, source)| format!("{control}={source}")).collect();
+                if !list.is_empty() {
+                    set(&format!("PORT_WHEEL_MAP_{}", device.replace(':', "_")), &list.join(";"));
+                }
+            }
+        }
         for (name, value) in &self.dev {
             if valid_variable_name(name) {
                 set(name, value);
@@ -496,6 +533,8 @@ struct Launcher {
     settings: Mutex<Settings>,
     /// Instance -> its running game, started from here.
     games: Mutex<HashMap<u32, Child>>,
+    /// The game's `--wheel-watch` while the steering wheel page is shown.
+    watch: Mutex<Option<Child>>,
 }
 
 #[derive(Serialize)]
@@ -538,9 +577,10 @@ struct Pad {
 /// Asks the game which controllers are plugged in: `MotorStormApocalypse.exe --list-pads` (no window,
 /// nothing of the game started, ~0.3 s; seconds the first time Windows reads the exe), one line each
 /// "pad<TAB>x|s<TAB><slot><TAB><name>".
-fn list_pads(folder: &Path) -> Result<Vec<Pad>, String> {
+fn list_pads(folder: &Path, wheel: &str) -> Result<Vec<Pad>, String> {
     let mut command = Command::new(folder.join(GAME_EXE));
-    command.arg("--list-pads").current_dir(folder).stdin(std::process::Stdio::null());
+    // PORT_WHEEL: a device the game takes as the wheel is not in the list, nor in its numbering.
+    command.arg("--list-pads").env("PORT_WHEEL", wheel).current_dir(folder).stdin(std::process::Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -734,6 +774,7 @@ fn play(app: tauri::AppHandle, launcher: State<Launcher>, instance: u32) -> Resu
         return Err(tr(fr, "This game is already running.", "Ce jeu tourne déjà.").into());
     }
     settings.save(&launcher.folder)?;
+    end_watch(&mut launcher.watch.lock().unwrap()); // the wheel is the game's now
     // The game's log: its stdout and stderr, as port\run.bat's redirection. Opened here (shared:
     // it can be read while the game runs) and handed over; the previous one is kept once.
     let data = launcher.folder.join(USER);
@@ -798,7 +839,56 @@ async fn pads(app: tauri::AppHandle) -> Result<Vec<Pad>, String> {
         return Err("running".into());
     }
     let folder = launcher.folder.clone();
-    tauri::async_runtime::spawn_blocking(move || list_pads(&folder)).await.map_err(|e| e.to_string())?
+    let wheel = launcher.settings.lock().unwrap().wheel.clone();
+    tauri::async_runtime::spawn_blocking(move || list_pads(&folder, &wheel)).await.map_err(|e| e.to_string())?
+}
+
+/// Starts reading the wheels and pedals for the steering wheel page: each line of the game's `--wheel-watch`
+/// (port/wheel_sdl.cpp) becomes a "wheel" event. It ends with `wheel_unwatch`, with a game's start, or with the
+/// launcher (its stdin closes).
+#[tauri::command]
+fn wheel_watch(app: tauri::AppHandle, launcher: State<Launcher>) -> Result<(), String> {
+    if !launcher.games.lock().unwrap().is_empty() {
+        return Err("running".into());
+    }
+    let mut watch = launcher.watch.lock().unwrap();
+    end_watch(&mut watch);
+    let mut command = Command::new(launcher.folder.join(GAME_EXE));
+    command
+        .arg("--wheel-watch")
+        .current_dir(&launcher.folder)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = command.spawn().map_err(|e| format!("{GAME_EXE} : {e}"))?;
+    let out = child.stdout.take();
+    *watch = Some(child);
+    std::thread::spawn(move || {
+        use std::io::BufRead;
+        let Some(out) = out else { return };
+        for line in std::io::BufReader::new(out).split(b'\n') {
+            let Ok(line) = line else { break };
+            let _ = app.emit("wheel", String::from_utf8_lossy(&line).trim_end().to_string());
+        }
+    });
+    Ok(())
+}
+
+fn end_watch(watch: &mut Option<Child>) {
+    if let Some(mut child) = watch.take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+#[tauri::command]
+fn wheel_unwatch(launcher: State<Launcher>) {
+    end_watch(&mut launcher.watch.lock().unwrap());
 }
 
 /// Stops a game started from here (a frozen game: nothing else of the PC is touched).
@@ -913,11 +1003,12 @@ fn main() {
     let launcher = Launcher {
         settings: Mutex::new(settings),
         games: Mutex::new(HashMap::new()),
+        watch: Mutex::new(None),
         folder,
     };
     tauri::Builder::default()
         .manage(launcher)
-        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background, pads])
+        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background, pads, wheel_watch, wheel_unwatch])
         .setup(move |app| {
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(title)

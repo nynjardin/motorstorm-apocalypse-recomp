@@ -1103,18 +1103,25 @@ static int run_guest(uint32_t entry, uint32_t stack_top) { return ppu_run(entry,
 const char* port_portable_elf(void);    /* portable.cpp: the exe at the root of the game folder */
 
 #ifdef _WIN32
+#include "wheel.h"
 extern "C" void cellPad_host_list(void);   /* toolkit patch #158 */
+extern "C" void port_wheel_list(void);      /* wheel_sdl.cpp */
+extern "C" int port_wheel_watch(void);
 #endif
 
 int main(int argc, char** argv)
 {
 #ifdef _WIN32
     /* The launcher's controller list: the pads plugged in, as the game would read them, then exit (nothing of
-     * the game is started; portable.cpp leaves a run with an argument alone). Lines "pad<TAB>x|s<TAB>slot<TAB>name". */
+     * the game is started; portable.cpp leaves a run with an argument alone). Lines "pad<TAB>x|s<TAB>slot<TAB>name",
+     * then the steering wheels (wheel_sdl.cpp). --wheel-watch: what they say, live, for the launcher's wheel page. */
     if (argc >= 2 && strcmp(argv[1], "--list-pads") == 0) {
+        wheel_sdl_setup();                 /* PORT_WHEEL: the wheel taken by the game is no pad */
         cellPad_host_list();
+        port_wheel_list();
         return 0;
     }
+    if (argc >= 2 && strcmp(argv[1], "--wheel-watch") == 0) return port_wheel_watch();
 #endif
     const char* elf_path = argc >= 2 ? argv[1] : port_portable_elf();
     if (!elf_path) {

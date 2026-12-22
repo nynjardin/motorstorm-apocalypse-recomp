@@ -71,6 +71,32 @@ const TEXT = {
     quality_min: "Minimum everywhere",
     quality_help: "How far objects, vehicles and shadows stay drawn and detailed, and whether the game may lower its resolution and particles when a frame is slow. Maximum (experimental): much less pop-in, but it needs a powerful PC, above all a fast processor; the heaviest circuits drop under 30 frames per second otherwise. Minimum: the settings of the four-player split screen.",
     movies: "Play the game's movies (logos, introduction, Festival)",
+    nav_wheel: "Steering wheel",
+    wheel_title: "Steering wheel",
+    wheel: "Steering wheel",
+    wheel_off: "None",
+    wheel_auto: "Automatic (the first one plugged in)",
+    wheel_help: "Experimental. The game sees a Logitech G27, whatever the brand: it then has its own wheel page (Options, Controller). Force feedback is not sent to the wheel yet.",
+    wheel_pad: "The controller, when a wheel is plugged in",
+    wheel_pad_helps: "Helps the wheel (same player: menus, start...)",
+    wheel_pad_2: "Is player 2",
+    wheel_pad_help: "The game makes the wheel player 1. In the first case, a second controller is player 2 of the split screen.",
+    wheel_reset: "Back to the default assignment",
+    wheel_none: "No steering wheel seen. Plug it in, switched on and in PC mode; if it is in the list above under another name, choose it there.",
+    wheel_absent: (id) => `${id} (not plugged in)`,
+    wheel_running: "The game is running: the assignment can be changed once it is closed.",
+    wheel_seen: (name) => `${name}: move each control to check it, the bars follow. "Assign" to change one.`,
+    wheel_pedals: (name) => `${name}: the pedals still have to be assigned (they differ from one brand to another).`,
+    wheel_assign: "Assign",
+    wheel_cancel: "Cancel",
+    wheel_do_steer: "Turn the wheel to the LEFT...",
+    wheel_do_pedal: "Press the pedal fully, then release it...",
+    wheel_do_button: "Press the button...",
+    wheel_axis: (n) => `Axis ${n}`,
+    wheel_button: (n) => `Button ${n}`,
+    wheel_hat: (n, arrow) => `Hat ${n} ${arrow}`,
+    wheel_unset: "Not assigned",
+    wheel_controls: { steer: "Steering", throttle: "Accelerator", brake: "Brake / reverse", clutch: "Handbrake (clutch pedal)", r1: "Right paddle (R1): boost", l1: "Left paddle (L1): back to the track", cross: "Cross: confirm", circle: "Circle: back", square: "Square", triangle: "Triangle", r2: "R2", l2: "L2", start: "Start: pause", select: "Select", r3: "R3", l3: "L3", up: "Up", down: "Down", left: "Left", right: "Right" },
     pad: "Controller",
     pad_all: "All controllers (the first one is player 1)",
     pad_1: "Controller 1 only", pad_2: "Controller 2 only", pad_3: "Controller 3 only", pad_4: "Controller 4 only",
@@ -204,6 +230,32 @@ const TEXT = {
     quality_min: "Tout au minimum",
     quality_help: "Jusqu'où les objets, les véhicules et les ombres restent affichés et détaillés, et si le jeu peut baisser sa résolution et ses particules quand une image est lente. Maximum (expérimental) : beaucoup moins d'apparitions soudaines, mais il demande une machine musclée, surtout un processeur rapide ; sinon les circuits les plus lourds passent sous 30 images par seconde. Minimum : les réglages de l'écran partagé à quatre.",
     movies: "Jouer les films du jeu (logos, introduction, Festival)",
+    nav_wheel: "Volant",
+    wheel_title: "Volant",
+    wheel: "Volant",
+    wheel_off: "Aucun",
+    wheel_auto: "Automatique (le premier branché)",
+    wheel_help: "Expérimental. Le jeu voit un Logitech G27, quelle que soit la marque : il propose alors sa propre page de volant (Options, Manette). Le retour de force n'est pas encore envoyé au volant.",
+    wheel_pad: "La manette, quand un volant est branché",
+    wheel_pad_helps: "Aide le volant (même joueur : menus, start...)",
+    wheel_pad_2: "Est le joueur 2",
+    wheel_pad_help: "Le jeu fait du volant le joueur 1. Dans le premier cas, une deuxième manette est le joueur 2 de l'écran partagé.",
+    wheel_reset: "Revenir aux commandes par défaut",
+    wheel_none: "Aucun volant vu. Branchez-le, allumé et en mode PC ; s'il est dans la liste ci-dessus sous un autre nom, choisissez-le là.",
+    wheel_absent: (id) => `${id} (non branché)`,
+    wheel_running: "Le jeu tourne : les commandes se changent une fois qu'il est fermé.",
+    wheel_seen: (name) => `${name} : bougez chaque commande pour la vérifier, les barres suivent. « Choisir » pour en changer une.`,
+    wheel_pedals: (name) => `${name} : il reste à choisir les pédales (elles diffèrent d'une marque à l'autre).`,
+    wheel_assign: "Choisir",
+    wheel_cancel: "Annuler",
+    wheel_do_steer: "Tournez le volant à GAUCHE...",
+    wheel_do_pedal: "Enfoncez la pédale à fond, puis relâchez-la...",
+    wheel_do_button: "Appuyez sur le bouton...",
+    wheel_axis: (n) => `Axe ${n}`,
+    wheel_button: (n) => `Bouton ${n}`,
+    wheel_hat: (n, arrow) => `Croix ${n} ${arrow}`,
+    wheel_unset: "Non choisi",
+    wheel_controls: { steer: "Direction", throttle: "Accélérateur", brake: "Frein / marche arrière", clutch: "Frein à main (embrayage)", r1: "Palette droite (R1) : boost", l1: "Palette gauche (L1) : retour sur la piste", cross: "Croix : valider", circle: "Rond : retour", square: "Carré", triangle: "Triangle", r2: "R2", l2: "L2", start: "Start : pause", select: "Select", r3: "R3", l3: "L3", up: "Haut", down: "Bas", left: "Gauche", right: "Droite" },
     pad: "Manette",
     pad_all: "Toutes les manettes (la première est le joueur 1)",
     pad_1: "Manette 1 seulement", pad_2: "Manette 2 seulement", pad_3: "Manette 3 seulement", pad_4: "Manette 4 seulement",
@@ -417,6 +469,7 @@ function go(page) {
   for (const s of document.querySelectorAll("[data-page]")) s.hidden = s.dataset.page !== page;
   for (const b of document.querySelectorAll(".nav")) b.classList.toggle("active", b.dataset.go === page);
   try { sessionStorage.setItem("page", page); } catch {}
+  watchWheelPage();
 }
 
 // --- files ---
@@ -637,10 +690,234 @@ function showSettings() {
   $("glyphs").value = settings.glyphs || "";
   $("fps-counter").value = settings.fps_counter || "";
   showPads();
+  showWheel();
   $("extra").value = settings.extra;
   showDev();
   $("playtime").textContent = settings.sessions ? t("playtime", duration(settings.seconds), settings.sessions) : "";
 }
+
+// --- the steering wheel ---
+// The game's exe reads the wheels and pedals (`--wheel-watch`, port/wheel_sdl.cpp) while the page is shown; each line it
+// says is a "wheel" event. A source is what that file calls one: "a<axis>:<rest>:<end>", "b<button>", "h<hat>:<bit>",
+// "none", with "<VID>:<PID>/" in front when it is on another device than the wheel.
+const WHEEL_CONTROLS = ["steer", "throttle", "brake", "clutch", "r1", "l1", "cross", "circle", "square", "triangle", "r2", "l2",
+  "start", "select", "r3", "l3", "up", "down", "left", "right"];
+const PEDALS = ["throttle", "brake", "clutch"];
+let wheelDevices = new Map();   // "0EB7:0020" -> { name, wheel, defaults, axes, first, moved, buttons, hats }
+let wheelWatching = false;
+let learn = null;               // the control being assigned: { control, buttons, hats, axes }
+let learnTimer = null;
+
+function parseMap(text) {
+  const map = {};
+  for (const item of text.split(";")) {
+    const eq = item.indexOf("=");
+    if (eq > 0) map[item.slice(0, eq)] = item.slice(eq + 1);
+  }
+  return map;
+}
+function wheelKey() {
+  if (settings && settings.wheel && settings.wheel !== "auto") return settings.wheel;
+  for (const [key, d] of wheelDevices) if (d.wheel) return key;
+  return "";
+}
+function wheelMap() {
+  const key = wheelKey(), d = wheelDevices.get(key);
+  return { ...(d ? parseMap(d.defaults) : {}), ...((settings.wheel_maps || {})[key] || {}) };
+}
+function parseSource(source) {
+  if (!source || source === "none") return null;
+  const slash = source.indexOf("/");
+  const key = slash < 0 ? wheelKey() : source.slice(0, slash);
+  const n = source.slice(slash + 2).split(":").map(Number);
+  return { key, kind: source[slash + 1], index: n[0], from: n[1], to: n[2] };
+}
+function sourceText(source) {
+  const s = parseSource(source);
+  if (!s) return t("wheel_unset");
+  const arrow = { 1: "↑", 2: "→", 4: "↓", 8: "←" }[s.from] || "";
+  const text = s.kind === "a" ? t("wheel_axis", s.index + 1) : s.kind === "b" ? t("wheel_button", s.index + 1) : t("wheel_hat", s.index + 1, arrow);
+  if (s.key === wheelKey()) return text;
+  const other = wheelDevices.get(s.key);
+  return `${text} (${other ? other.name : s.key})`;
+}
+// 0..1, as the game will read it (wheel_sdl.cpp, value()).
+function sourceValue(source, steering) {
+  const s = parseSource(source), d = s && wheelDevices.get(s.key), idle = steering ? 0.5 : 0;
+  if (!d) return idle;
+  if (s.kind === "b") return d.buttons.has(s.index) ? 1 : 0;
+  if (s.kind === "h") return (d.hats[s.index] & s.from) ? 1 : 0;
+  const raw = d.axes[s.index];
+  if (raw === undefined) return idle;
+  if (!steering && !d.moved[s.index] && Math.abs(raw) < 2000) return 0;    // an axis nobody touched yet reads 0
+  return Math.min(1, Math.max(0, (raw - s.from) / (s.to - s.from)));
+}
+
+function showWheel() {
+  const sel = $("wheel"), want = settings.wheel || "";
+  for (const o of sel.querySelectorAll("option[data-dev]")) o.remove();
+  const ids = [...wheelDevices.keys()];
+  if (want && want !== "auto" && !ids.includes(want)) ids.push(want);
+  for (const id of ids) {
+    const o = document.createElement("option"), d = wheelDevices.get(id);
+    o.value = id;
+    o.dataset.dev = "1";
+    o.textContent = d ? d.name : t("wheel_absent", id);
+    sel.append(o);
+  }
+  sel.value = want;
+  $("wheel-pad").value = settings.wheel_pad || "";
+  $("wheel-card").hidden = !want;
+  const d = wheelDevices.get(wheelKey()), map = wheelMap(), rows = $("wheel-rows");
+  $("wheel-status").textContent = running.length ? t("wheel_running") : !d ? t("wheel_none")
+    : t(parseSource(map.throttle) && parseSource(map.brake) ? "wheel_seen" : "wheel_pedals", d.name);
+  $("wheel-reset").hidden = !d;
+  rows.replaceChildren();
+  if (!d) return;
+  for (const control of WHEEL_CONTROLS) {
+    const row = document.createElement("div"), learning = learn && learn.control === control;
+    row.className = "wheel-row" + (learning ? " learning" : "");
+    const cell = (tag, cls, text) => {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      e.textContent = text;
+      row.append(e);
+      return e;
+    };
+    cell("span", "name", t("wheel_controls")[control]);
+    const what = learning ? t(control === "steer" ? "wheel_do_steer" : PEDALS.includes(control) ? "wheel_do_pedal" : "wheel_do_button") : sourceText(map[control]);
+    const source = cell("span", "source" + (parseSource(map[control]) || learning ? "" : " missing"), what);
+    source.title = what;
+    if (learning) source.style.width = "auto";
+    cell("span", "bar", "").append(document.createElement("i"));
+    row.lastChild.firstChild.dataset.control = control;
+    cell("button", "ghost", t(learning ? "wheel_cancel" : "wheel_assign")).addEventListener("click", () => learning ? endLearn() : startLearn(control));
+    rows.append(row);
+  }
+  showWheelBars();
+}
+function showWheelBars() {
+  const map = wheelMap();
+  for (const bar of document.querySelectorAll("#wheel-rows .bar i")) {
+    const steering = bar.dataset.control === "steer", v = sourceValue(map[bar.dataset.control], steering);
+    if (steering) {                                 // from the middle
+      bar.style.left = `${Math.min(v, 0.5) * 100}%`;
+      bar.style.width = `${Math.max(2, Math.abs(v - 0.5) * 100)}%`;
+    } else {
+      bar.style.width = `${v * 100}%`;
+    }
+  }
+}
+
+function wheelLine(line) {
+  const f = line.split("\t");
+  if (f[0] === "dev" && f.length >= 8) {
+    wheelDevices.set(f[1], { name: f[7] || f[1], wheel: f[2] === "1", defaults: f[6], axes: [], first: [], moved: [], buttons: new Set(), hats: [] });
+    showWheel();
+  } else if (f[0] === "gone") {
+    wheelDevices.delete(f[1]);
+    endLearn();
+  } else if (f[0] === "st" && f.length >= 5) {
+    const d = wheelDevices.get(f[1]);
+    if (!d) return;
+    const list = (s) => s ? s.split(",").map(Number) : [];
+    d.axes = list(f[2]);
+    d.buttons = new Set(list(f[3]));
+    d.hats = list(f[4]);
+    d.axes.forEach((v, i) => {
+      if (d.first[i] === undefined) d.first[i] = v;
+      if (Math.abs(v - d.first[i]) > 600) d.moved[i] = true;
+    });
+    if (learn) learnFrom(f[1], d);
+    showWheelBars();
+  }
+}
+
+function startLearn(control) {
+  learn = { control, axes: new Map(), at: new Map() };
+  for (const [key, d] of wheelDevices) learn.at.set(key, { axes: [...d.axes], buttons: new Set(d.buttons), hats: [...d.hats] });
+  clearInterval(learnTimer);
+  learnTimer = setInterval(learnPedal, 50);         // a released pedal says nothing more: the clock ends it
+  showWheel();
+}
+function endLearn() {
+  learn = null;
+  clearInterval(learnTimer);
+  showWheel();
+}
+function learnFrom(key, d) {
+  const at = learn.at.get(key), prefix = key === wheelKey() ? "" : key + "/";
+  if (!at) return;
+  if (learn.control === "steer") {
+    d.axes.forEach((v, i) => {
+      if (learn && Math.abs(v - at.axes[i]) >= 8000)
+        assign("steer", `${prefix}a${i}:${v < at.axes[i] ? "-32768:32767" : "32767:-32768"}`);
+    });
+    return;
+  }
+  if (!PEDALS.includes(learn.control)) {
+    for (const b of d.buttons) if (!at.buttons.has(b)) return assign(learn.control, `${prefix}b${b}`);
+    for (let h = 0; h < d.hats.length; h++)
+      if (d.hats[h] !== at.hats[h] && [1, 2, 4, 8].includes(d.hats[h])) return assign(learn.control, `${prefix}h${h}:${d.hats[h]}`);
+    at.buttons = new Set(d.buttons);                // one held before the click counts once pressed again
+    at.hats = [...d.hats];
+  }
+  // An axis (a pedal, an analogue paddle): where it starts, how far it goes. It starts at the first value that moves: one
+  // nobody touched reads 0 until then.
+  const steer = parseSource(wheelMap().steer);
+  d.axes.forEach((v, i) => {
+    if (steer && steer.kind === "a" && steer.key === key && steer.index === i) return;
+    const id = `${prefix}a${i}`;
+    let a = learn.axes.get(id);
+    if (!a) {
+      if (Math.abs(v - at.axes[i]) < 600) return;
+      a = { start: v, far: v };
+      learn.axes.set(id, a);
+    }
+    if (Math.abs(v - a.start) > Math.abs(a.far - a.start)) { if (!a.back) a.far = v; }
+    if (Math.abs(a.far - a.start) >= 12000 && (v - a.start) / (a.far - a.start) < 0.2) a.back = true;
+    a.now = v;
+    a.since = Date.now();
+  });
+}
+function learnPedal() {
+  if (!learn) return;
+  for (const [id, a] of learn.axes) {
+    if (!a.back || Date.now() - a.since < 300) continue;
+    const snap = (v) => v > 31000 ? 32767 : v < -31000 ? -32768 : v;
+    return assign(learn.control, `${id}:${snap(a.now)}:${snap(a.far)}`);
+  }
+}
+function assign(control, source) {
+  const key = wheelKey(), map = wheelMap();
+  const own = settings.wheel_maps[key] = settings.wheel_maps[key] || {};
+  // The same button, or the same half of an axis, does one thing.
+  const same = (x, y) => x && y && x.key === y.key && x.kind === y.kind && x.index === y.index &&
+    (x.kind === "b" || (x.kind === "h" ? x.from === y.from : Math.sign(x.to - x.from) === Math.sign(y.to - y.from)));
+  for (const other of WHEEL_CONTROLS)
+    if (other !== control && same(parseSource(map[other]), parseSource(source))) own[other] = "none";
+  own[control] = source;
+  endLearn();
+  saveNow();
+}
+
+async function watchWheel(on) {
+  if (on === wheelWatching) return;
+  wheelWatching = on;
+  if (on) {
+    wheelDevices = new Map();
+    await invoke("wheel_watch").catch(() => { wheelWatching = false; });
+    if (settings) showWheel();
+  } else {
+    if (learn) endLearn();
+    await invoke("wheel_unwatch").catch(() => {});
+  }
+}
+// While its page is shown and no game has the wheel.
+function watchWheelPage() {
+  watchWheel(!!settings && !running.length && !document.querySelector('[data-page="wheel"]').hidden);
+}
+listen("wheel", (event) => { if (wheelWatching && settings) wheelLine(event.payload); });
 
 // The "Controller" list: the fixed entries (all, Xbox-type controllers 1-4) named after the controllers
 // plugged in, then one entry per controller XInput does not see (PlayStation, Switch...: "s1".."s4"), as the
@@ -694,6 +971,7 @@ async function refresh() {
   const s = await invoke("state");
   settings = s.settings;
   settings.dev = settings.dev || {};
+  settings.wheel_maps = settings.wheel_maps || {};
   running = s.running;
   playable = s.playable;
   checks = s.checks;
@@ -730,6 +1008,8 @@ function readPage() {
   settings.glyphs = $("glyphs").value;
   settings.fps_counter = $("fps-counter").value;
   settings.pad = $("pad").value;
+  settings.wheel = $("wheel").value;
+  settings.wheel_pad = $("wheel-pad").value;
   settings.extra = $("extra").value;
   // settings.dev and settings.local_test are kept up to date by the Dev section itself.
 }
@@ -763,6 +1043,8 @@ async function play(instance) {
   try {
     await invoke("play", { instance });
     running = [...new Set([...running, instance])];
+    wheelWatching = false;                          // the Rust side ended it: the wheel is the game's now
+    showWheel();
     showButtons();
     message(instance === 1 ? t("starting") : t("starting2", settings.pseudo.slice(0, 15) + "2"));
   } catch (e) {
@@ -772,8 +1054,10 @@ async function play(instance) {
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
 $("fps").addEventListener("input", showFpsHelp);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "mblur", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "mblur", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad", "wheel", "wheel-pad"])
   $(id).addEventListener("change", saveNow);
+$("wheel").addEventListener("change", () => { if (learn) endLearn(); else showWheel(); readPads(true); });
+$("wheel-reset").addEventListener("click", () => { delete settings.wheel_maps[wheelKey()]; showWheel(); saveNow(); });
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).
 $("lang").addEventListener("change", async () => {
@@ -805,6 +1089,7 @@ listen("partie", async (event) => {
   const { instance, seconds, code } = event.payload;
   await refresh();
   readPads(true);
+  watchWheelPage();
   const game = instance > 1 ? instance + " " : "";
   const clean = code === 0 || code === null;
   message(clean ? t("ended", game, duration(seconds)) : t("stopped", game, duration(seconds), code), !clean);
@@ -864,5 +1149,5 @@ let firstPage = "player";
 try { firstPage = sessionStorage.getItem("page") || firstPage; } catch {}
 go(firstPage);
 refresh()
-  .then(() => { if (!playable) go("files"); readPads(true); })
+  .then(() => { if (!playable) go("files"); else watchWheelPage(); readPads(true); })
   .catch((e) => message(String(e), true));

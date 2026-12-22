@@ -64,7 +64,9 @@ multiplayer on a local network.
 
 ### What is still missing
 
-- Controllers: no wheel, and the keyboard is only a fallback when no controller is plugged in
+- Steering wheels: experimental (launcher, "Steering wheel" page: choose the pedals and buttons), never tried yet on a
+  real wheel, and no force feedback.
+- Controllers: the keyboard is only a fallback when no controller is plugged in
   (arrows, Z / X / A / S, Enter = START; no key mapping, no mouse).
 - Online play: the PSN libraries answer "offline". Playing over the Internet works only through a
   VPN that puts the PCs on one network; a replacement for the PSN services is a long-term goal.

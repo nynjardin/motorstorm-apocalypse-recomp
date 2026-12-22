@@ -202,7 +202,8 @@ add_executable(${PROJECT_NAME}
     stubs.cpp
     hle_overrides.cpp
     jpg_enc.cpp         # cellJpgEnc (photo mode: photo.jpg / thumb.jpg), docs/hle.md
-    usb_wheel.cpp       # PORT_WHEEL=fake: a Logitech G27 for the title's own wheel driver
+    usb_wheel.cpp       # PORT_WHEEL: a Logitech G27 for the title's own wheel driver
+    wheel_sdl.cpp       # the player's steering wheel behind it, read through SDL2
     port_hwwatch.cpp    # PORT_HWWATCH / PORT_LISTDUMP debugging aids
     net_hooks.cpp       # entry hooks on the title's online code (scripts/func_hooks.py, docs/reseau.md)
     diag_hooks.cpp      # 1.06 only: PORT_DIAG_FENCE logging hooks (docs/PROGRESS.md)
@@ -458,4 +459,16 @@ endif()
 # Without the FFmpeg headers the toolkit has no ps3_ffmpeg_get: hle_overrides.cpp then skips the movies.
 if(PS3RECOMP_FFMPEG_RUNTIME)
   set_property(SOURCE hle_overrides.cpp APPEND PROPERTY COMPILE_DEFINITIONS PORT_HAVE_FFMPEG)
+endif()
+
+# The steering wheel (wheel_sdl.cpp) uses the SDL2 the toolkit's controllers use (patch #158); without it, no real wheel.
+if(WIN32 AND PS3RECOMP_PAD_SDL_EXTRA)
+  find_package(SDL2 CONFIG QUIET)
+  foreach(_sdl SDL2::SDL2-static SDL2::SDL2)
+    if(TARGET ${_sdl})
+      target_link_libraries(${PROJECT_NAME} PRIVATE ${_sdl})
+      set_property(SOURCE wheel_sdl.cpp APPEND PROPERTY COMPILE_DEFINITIONS PORT_HAVE_SDL2)
+      break()
+    endif()
+  endforeach()
 endif()

@@ -28,6 +28,7 @@
   <div class="layout">
     <nav class="sidebar">
       <button class="nav" data-go="player"><span class="nav-icon">👤</span><span data-i18n="nav_player">Player</span></button>
+      <button class="nav" data-go="wheel"><span class="nav-icon">🎡</span><span data-i18n="nav_wheel">Steering wheel</span></button>
       <button class="nav" data-go="multi"><span class="nav-icon">🌐</span><span data-i18n="nav_multi">Multiplayer</span></button>
       <button class="nav" data-go="display"><span class="nav-icon">🖥</span><span data-i18n="nav_display">Display</span></button>
       <button class="nav" data-go="files"><span class="nav-icon">📁</span><span data-i18n="nav_files">Files</span><span class="badge" id="files-badge" hidden></span></button>
@@ -76,6 +77,33 @@
             </select>
             <small data-i18n="pad_help">The controllers plugged in are named in the list (read again when you come back to it). Xbox-type ones are numbered in the order Windows gave them (the lit quarter of an Xbox pad's ring); PlayStation, Switch and other controllers come after them. With all controllers, a second one is player 2 of the split screen. In the two-player test on this PC each game takes its own (this one, and the next one for "Player 2"); with a single controller plugged in, it drives the game whose window is active.</small>
           </label>
+        </div>
+      </section>
+
+      <section data-page="wheel" hidden>
+        <h1 data-i18n="wheel_title">Steering wheel</h1>
+        <div class="card">
+          <label class="field">
+            <span data-i18n="wheel">Steering wheel</span>
+            <select id="wheel">
+              <option value="" data-i18n="wheel_off">None</option>
+              <option value="auto" data-i18n="wheel_auto">Automatic (the first one plugged in)</option>
+            </select>
+            <small data-i18n="wheel_help">Experimental. The game sees a Logitech G27, whatever the brand: it then has its own wheel page (Options, Controller). Force feedback is not sent to the wheel yet.</small>
+          </label>
+          <label class="field">
+            <span data-i18n="wheel_pad">The controller, when a wheel is plugged in</span>
+            <select id="wheel-pad">
+              <option value="" data-i18n="wheel_pad_helps">Helps the wheel (same player: menus, start...)</option>
+              <option value="2" data-i18n="wheel_pad_2">Is player 2</option>
+            </select>
+            <small data-i18n="wheel_pad_help">The game makes the wheel player 1. In the first case, a second controller is player 2 of the split screen.</small>
+          </label>
+        </div>
+        <div class="card" id="wheel-card">
+          <p class="hint wheel-status" id="wheel-status"></p>
+          <div id="wheel-rows"></div>
+          <div class="side-buttons"><button class="ghost" id="wheel-reset" data-i18n="wheel_reset">Back to the default assignment</button></div>
         </div>
       </section>
 

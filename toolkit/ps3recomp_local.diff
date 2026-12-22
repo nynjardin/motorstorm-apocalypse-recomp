@@ -593,7 +593,7 @@ index 5bea1a96..c02de290 100644
  
      const PS3FFmpeg* ff = ps3_ffmpeg_get();
 diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
-index 5f8a2fa2..ed7d1b43 100644
+index 5f8a2fa2..08113bf7 100644
 --- a/libs/input/cellPad.c
 +++ b/libs/input/cellPad.c
 @@ -5,7 +5,9 @@
@@ -625,7 +625,26 @@ index 5f8a2fa2..ed7d1b43 100644
  /* ---------------------------------------------------------------------------
   * Internal state
   * -----------------------------------------------------------------------*/
-@@ -417,10 +430,84 @@ static u8 pad_xinput_stick_to_u8(short raw, short deadzone)
+@@ -94,6 +107,18 @@ typedef struct {
+ } PadHostState;
+ 
+ static int           s_pad_initialized = 0;
++
++/* Local patch #162: a port may read some devices itself (a steering wheel handed to the title as a USB
++ * wheel). Set before cellPadInit, NULL = nothing changes. SDL lives in one thread (see patch #158), so the
++ * first two are called from it:
++ *   g_pad_sdl_tick   every pass, after SDL read the devices;
++ *   g_pad_sdl_claim  for each device SDL lists that is not XInput: non-zero = the port took it, it is no pad.
++ * With PS3_PAD_SLOTS / PAD_SDL=0 (XInput only) the thread then runs for the port alone.
++ *   g_pad_host_fold  each poll, with port 0's state (CELL_PAD_CTRL_* mask, left stick X 0-255, triggers 0-255):
++ *                    non-zero = the port took these presses, port 0 reads as an idle pad. */
++int  (*g_pad_sdl_claim)(int device_index) = NULL;
++void (*g_pad_sdl_tick)(void) = NULL;
++int  (*g_pad_host_fold)(unsigned buttons, int lx, int l2, int r2) = NULL;
+ static u32           s_max_connect = 0;
+ static u32           s_port_setting[CELL_PAD_MAX_PORT_NUM];
+ static PadHostState  s_host_state[PAD_MAX_HOST_PORTS];
+@@ -417,10 +442,84 @@ static u8 pad_xinput_stick_to_u8(short raw, short deadzone)
  #define PAD_EMPTY_RECHECK_MS 1000
  static unsigned long long s_pad_empty_until[PAD_MAX_HOST_PORTS];
  
@@ -710,7 +729,7 @@ index 5f8a2fa2..ed7d1b43 100644
          if (s_pad_empty_until[i] && now < s_pad_empty_until[i]) {
              s_host_state[i].connected = 0;
              continue;
-@@ -428,7 +515,7 @@ static void pad_poll_xinput(void)
+@@ -428,7 +527,7 @@ static void pad_poll_xinput(void)
          XINPUT_STATE state;
          memset(&state, 0, sizeof(state));
  
@@ -719,7 +738,7 @@ index 5f8a2fa2..ed7d1b43 100644
                                        : ERROR_DEVICE_NOT_CONNECTED;
          if (result != ERROR_SUCCESS) {
              pad_host_release(&s_host_state[i]);
-@@ -489,15 +576,417 @@ static void pad_poll_xinput(void)
+@@ -489,15 +588,428 @@ static void pad_poll_xinput(void)
      }
  }
  
@@ -776,6 +795,7 @@ index 5f8a2fa2..ed7d1b43 100644
 +static volatile LONG s_sdlx_req_lo[PAD_SDLX_MAX];  /* rumble the title asked for, by SDL slot */
 +static volatile LONG s_sdlx_req_hi[PAD_SDLX_MAX];
 +static HANDLE        s_sdlx_ready;                 /* set after the thread's first full pass */
++static int           s_sdlx_pads = 1;              /* 0: the thread runs for g_pad_sdl_claim only (patch #162) */
 +/* Which SDL slot each PS3 port read at the last poll (-1: XInput or nothing). */
 +static volatile int  s_port_sdlx[PAD_MAX_HOST_PORTS] = { -1, -1, -1, -1 };
 +
@@ -818,6 +838,8 @@ index 5f8a2fa2..ed7d1b43 100644
 +        if (id < 0 || pad_sdlx_slot_of(id) >= 0) continue;
 +        const SDL_JoystickGUID guid = SDL_JoystickGetDeviceGUID(idx);
 +        if (guid.data[14] == 'x') continue;               /* an XInput pad: read by XInput */
++        if (g_pad_sdl_claim && g_pad_sdl_claim(idx)) continue;   /* patch #162: the port reads it */
++        if (!s_sdlx_pads) continue;
 +        if (!SDL_IsGameController(idx)) {
 +            int seen = 0;
 +            for (int j = 0; j < s_named_n; j++) if (s_named[j] == id) seen = 1;
@@ -928,6 +950,9 @@ index 5f8a2fa2..ed7d1b43 100644
 +    SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "1");
 +}
 +
++/* Patch #162: the same hints for a port that lists or reads the devices outside the game. */
++void cellPad_host_sdl_hints(void) { pad_sdlx_hints(); }
++
 +static DWORD WINAPI pad_sdlx_thread(LPVOID unused)
 +{
 +    (void)unused;
@@ -954,6 +979,7 @@ index 5f8a2fa2..ed7d1b43 100644
 +    for (int first = 1;; first = 0) {
 +        SDL_GameControllerUpdate();       /* device detection, then every open controller's state */
 +        const unsigned long long now = pad_now_ms();
++        if (g_pad_sdl_tick) g_pad_sdl_tick();
 +
 +        for (int k = 0; k < PAD_SDLX_MAX; k++)
 +            if (s_sdlx_gc[k] && !SDL_GameControllerGetAttached(s_sdlx_gc[k])) pad_sdlx_close(k);
@@ -1006,8 +1032,11 @@ index 5f8a2fa2..ed7d1b43 100644
 +    if ((e && *e == '0') || (!(e && *e == '1') && slots && *slots && !s_slot_any_sdl)) {
 +        printf("[cellPad] SDL controllers off (%s): XInput only\n", (e && *e == '0') ? "PAD_SDL=0" : "PS3_PAD_SLOTS set");
 +        fflush(stdout);
-+        s_sdlx_run = -1;
-+        return;
++        if (!g_pad_sdl_claim) {
++            s_sdlx_run = -1;
++            return;
++        }
++        s_sdlx_pads = 0;                  /* patch #162: for the port's own device only */
 +    }
 +    s_sdlx_ready = CreateEventW(NULL, TRUE, FALSE, NULL);
 +    s_sdlx_run = 1;
@@ -1097,6 +1126,7 @@ index 5f8a2fa2..ed7d1b43 100644
 +                if (slot >= 0 && slot < 4 && nm) snprintf(xname[slot], sizeof xname[slot], "%s", nm);
 +                continue;
 +            }
++            if (g_pad_sdl_claim && g_pad_sdl_claim(idx)) continue;   /* patch #162: as the game numbers them */
 +            if (!SDL_IsGameController(idx) || sn >= PAD_SDLX_MAX) continue;
 +            const char* gn = SDL_GameControllerNameForIndex(idx);
 +            snprintf(sname[sn++], sizeof sname[0], "%s", gn ? gn : (nm ? nm : "?"));
@@ -1137,7 +1167,7 @@ index 5f8a2fa2..ed7d1b43 100644
  }
  
  #endif /* PAD_BACKEND_XINPUT */
-@@ -790,10 +1279,16 @@ static void pad_poll_backend(void)
+@@ -790,10 +1302,23 @@ static void pad_poll_backend(void)
  
  #if PAD_BACKEND_XINPUT
      pad_poll_xinput();
@@ -1151,10 +1181,17 @@ index 5f8a2fa2..ed7d1b43 100644
 +    { static int v1 = -1;                     /* patch #159: PAD_FILE1 = a virtual controller on port 1 */
 +      if (v1 < 0) { const char* e = getenv("PAD_FILE1"); v1 = (e && *e) ? 1 : 0; }
 +      if (v1 && !s_host_state[1].connected) { pad_host_release(&s_host_state[1]); s_host_state[1].connected = 1; } }
++    /* Patch #162: port 0's presses go to the port's own device; the title sees an idle pad there. */
++    if (g_pad_host_fold && s_host_state[0].connected &&
++        g_pad_host_fold(s_host_state[0].buttons, s_host_state[0].analog_lx,
++                        s_host_state[0].trigger_l2, s_host_state[0].trigger_r2)) {
++        pad_host_release(&s_host_state[0]);
++        s_host_state[0].connected = 1;
++    }
      pad_track_assign();
      pad_unlock();
  }
-@@ -867,6 +1362,10 @@ void cellPad_poll(void)
+@@ -867,6 +1392,10 @@ void cellPad_poll(void)
   * were fixed.) These used to be redeclared here with a 64-bit address
   * parameter, which conflicts with the header now that it is included. */
  
@@ -1165,7 +1202,7 @@ index 5f8a2fa2..ed7d1b43 100644
  s32 cellPadGetData(u32 port_no, CellPadData* data_guest)
  {
      { static int _once = 0;
-@@ -1047,9 +1546,14 @@ skip_inject: ;
+@@ -1047,9 +1576,14 @@ skip_inject: ;
       *   echo 0x4000 > pad.txt    # CROSS
       *   echo 0x0040 4 > pad.txt  # DOWN for 4 reports (menus auto-repeat a
       *                            # long hold; the default is 40)
@@ -1180,7 +1217,7 @@ index 5f8a2fa2..ed7d1b43 100644
        if (s_pf < 0) { const char* e = getenv("PAD_FILE");
                        s_pf = (e && *e) ? 1 : 0;
                        if (s_pf) { strncpy(pf_path, e, sizeof pf_path - 1); pf_path[sizeof pf_path - 1] = 0; } }
-@@ -1057,24 +1561,78 @@ skip_inject: ;
+@@ -1057,24 +1591,78 @@ skip_inject: ;
            if (held_n <= 0) {
                FILE* f = fopen(pf_path, "rb");
                if (f) {
@@ -1264,7 +1301,7 @@ index 5f8a2fa2..ed7d1b43 100644
      /* Analog sticks */
      /* PAD_STICK="lx,ly,rx,ry" (0-255, 128 = centred): hold the analog sticks at
       * fixed positions. Rubber Ducky drives its camera from the sticks and never
-@@ -1096,6 +1654,13 @@ skip_inject: ;
+@@ -1096,6 +1684,13 @@ skip_inject: ;
        if (s_st && pad_clock(s_t0) >= s_from && pad_clock(s_t0) < s_until) { hs->analog_lx = s_v[0]; hs->analog_ly = s_v[1];
                    hs->analog_rx = s_v[2]; hs->analog_ry = s_v[3];
                    hs->connected = 1; }
@@ -1278,7 +1315,7 @@ index 5f8a2fa2..ed7d1b43 100644
        /* PAD_SWEEP=<seconds per step>: walk the sticks through a fixed set of
         * deflections instead of holding one. Guessing a single stick position and
         * re-running costs ~5 minutes a try; a sweep answers "can input move the
-@@ -1486,12 +2051,16 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
+@@ -1486,12 +2081,16 @@ s32 cellPadSetActDirect(u32 port_no, CellPadActParam* param)
      s_rumble[port_no].hi = hi;
  
  #if PAD_BACKEND_XINPUT

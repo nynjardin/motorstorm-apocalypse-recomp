@@ -206,6 +206,18 @@ input.invalid { border-color: var(--bad); }
 }
 .range .ticks span { width: 4em; text-align: center; }
 
+/* --- the steering wheel page: one line per control (app.js, showWheel) --- */
+.wheel-status { margin: 0 0 8px; }
+.wheel-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.wheel-row .name { flex: 1; }
+.wheel-row .source { width: 150px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wheel-row .source.missing { color: var(--warn); }
+.wheel-row .bar { position: relative; width: 120px; height: 8px; flex: none; border-radius: 999px; background: var(--line); overflow: hidden; }
+.wheel-row .bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--accent); }
+.wheel-row button { padding: 4px 10px; font-size: 12px; }
+.wheel-row.learning { background: rgba(245, 168, 0, .1); }
+#wheel-card .side-buttons { margin-top: 12px; }
+
 /* --- bottom bar --- */
 .bottombar {
   display: flex; align-items: center; gap: 10px;
