@@ -769,7 +769,11 @@ static void port_cellSpursTryJoinTask2(ppu_context* c)
     c->gpr[3] = rc;
 }
 
+#ifdef PORT_HAVE_FFMPEG   /* CMakeLists.txt: the toolkit is built with PS3RECOMP_FFMPEG_RUNTIME */
 extern "C" const void* ps3_ffmpeg_get(void);   /* toolkit libs/codec/ffmpeg_runtime.c: NULL = no FFmpeg */
+#else
+static const void* ps3_ffmpeg_get(void) { return nullptr; }   /* built without the FFmpeg headers */
+#endif
 
 extern "C" void port_register_jpgenc(void);   /* jpg_enc.cpp */
 

@@ -26,7 +26,8 @@ const TEXT = {
     nav_files: "Files",
     nav_dev: "Dev",
     folder_title: "The game folder",
-    open_folder: "Folder",
+    folder_lead: "The launcher uses the folder it is in: to choose another game folder, put Launcher.exe there, beside PS3_GAME.",
+    open_folder: "Show in Explorer",
     open_save: "Save",
     open_save_tip: "Save, beside the exe: the game's save, the settings, the logs",
     open_log: "Log",
@@ -158,7 +159,8 @@ const TEXT = {
     nav_files: "Fichiers",
     nav_dev: "Dev",
     folder_title: "Le dossier du jeu",
-    open_folder: "Dossier",
+    folder_lead: "Le lanceur utilise le dossier où il se trouve : pour choisir un autre dossier du jeu, y poser Launcher.exe, à côté de PS3_GAME.",
+    open_folder: "Ouvrir dans l'Explorateur",
     open_save: "Sauvegarde",
     open_save_tip: "Save, à côté de l'exe : la sauvegarde du jeu, les réglages, les journaux",
     open_log: "Journal",
@@ -808,10 +810,9 @@ listen("partie", async (event) => {
   message(clean ? t("ended", game, duration(seconds)) : t("stopped", game, duration(seconds), code), !clean);
 });
 
-// A newer version: the version written in the repository's launcher/src-tauri/Cargo.toml (it is raised
-// with each version put in service) against this launcher's. Asked once, the notice opens the
-// repository's page (command "open", "maj"). No network, no answer: no notice.
-const VERSION_FILE = "https://raw.githubusercontent.com/nynjardin/motorstorm-apocalypse-recomp/main/launcher/src-tauri/Cargo.toml";
+// A newer version: the latest published release (its tag, "v0.7.2") against this launcher's; the sources may be ahead
+// of it. Asked once, the notice opens the release's page (command "open", "maj"). No network, no answer: no notice.
+const LATEST_RELEASE = "https://api.github.com/repos/nynjardin/motorstorm-apocalypse-recomp/releases/latest";
 let latest = "";
 function newer(a, b) {       // "0.10.0" over "0.9.3"
   const x = a.split(".").map(Number), y = b.split(".").map(Number);
@@ -828,10 +829,10 @@ function showUpdate() {
   }
 }
 $("update-alert").addEventListener("click", () => invoke("open", { what: "maj" }).catch((e) => message(String(e), true)));
-fetch(VERSION_FILE, { cache: "no-store" })
+fetch(LATEST_RELEASE, { cache: "no-store" })
   .then((r) => (r.ok ? r.text() : ""))
   .then((text) => {
-    latest = (/^version\s*=\s*"(\d+\.\d+\.\d+)"/m.exec(text) || [])[1] || "";
+    latest = (/"tag_name"\s*:\s*"v?(\d+\.\d+\.\d+)"/.exec(text) || [])[1] || "";
     showUpdate();
   })
   .catch(() => {});

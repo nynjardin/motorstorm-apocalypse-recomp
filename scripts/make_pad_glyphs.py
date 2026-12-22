@@ -21,9 +21,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import local_paths
 import rpk_lib
 
-HDD_USRDIR = 'F:/Jeux/PS3/_recomp/BCES00484/dev_hdd0/game/BCES00484/USRDIR/'
+HDD_USRDIR = os.path.join(local_paths.update_dir(), '')
 PACKS = ['/ui/art/ui_art_common.rpk', '/ui/art/ui_art_common_paused.rpk', '/ui/art/ui_art_be.rpk']
 FONT = 'C:/Windows/Fonts/arialbd.ttf'
 

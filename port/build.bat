@@ -2,14 +2,16 @@
 rem Build MotorStorm: Apocalypse (BCES00484) port with clang-cl + Ninja.
 rem Usage: build.bat [configure]   -- "configure" forces a fresh CMake configure.
 setlocal
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
-set "PATH=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\Llvm\x64\bin;%PATH%"
+call "%~dp0paths.bat"
+call "%~dp0vsenv.bat" || exit /b 1
 set "ROOT=%~dp0"
 set "BUILD=%ROOT%build"
 rem Another build tree / another lift (an A/B exe that leaves port\build alone), both optional:
 rem   PORT_BUILD_DIR=E:\ms_perf\lr\build   PORT_RECOMP_DIR=E:/ms_perf/lr/recomp_lr   (forward slashes)
 if defined PORT_BUILD_DIR set "BUILD=%PORT_BUILD_DIR%"
-set "RECOMP=I:/Projets/Recomp/MotorStorm/work/BCES00484/recomp"
+for %%I in ("%ROOT%..") do set "REPO=%%~fI"
+set "REPO=%REPO:\=/%"
+set "RECOMP=%REPO%/work/BCES00484/recomp"
 if defined PORT_RECOMP_DIR set "RECOMP=%PORT_RECOMP_DIR%"
 rem PORT_V106=1: the 1.06 update EBOOT (docs/PROGRESS.md "Port de l'EBOOT 1.06"): own build tree on E:, own lift,
 rem same sources (addresses in title_addrs.h), with the disc PGO profile (see below).
@@ -18,8 +20,8 @@ if not defined PORT_DISC set "PORT_V106=1"
 if defined PORT_DISC set "PORT_V106="
 set "V106OPT="
 if defined PORT_V106 (
-  if not defined PORT_BUILD_DIR set "BUILD=E:\ms_perf\build106_pgo"
-  if not defined PORT_RECOMP_DIR set "RECOMP=I:/Projets/Recomp/MotorStorm/work/BCES00484_106/recomp"
+  if not defined PORT_BUILD_DIR set "BUILD=%PORT_BUILD_106%"
+  if not defined PORT_RECOMP_DIR set "RECOMP=%REPO%/work/BCES00484_106/recomp"
   rem The disc profile is used (PORT_PGO=0 = off): the runtime / SPU / backend code is shared, the lifted game code of
   rem the profile does not match and is compiled without it. 2026-11-28 uncapped, bridge, 2 pairs: presentation 43 -> 45.7,
   rem driving 32.1 / 33.6 -> 33.6 / 34.0 FPS. Tree: E:\ms_perf\build106_pgo (the old no-PGO tree E:\ms_perf\build106 is kept).
@@ -34,7 +36,7 @@ set "PGOF="
 rem Which profile: PORT_PGO_PROFILE=<path with backslashes> forces one; otherwise the disc profile, the 1.06 included.
 rem (The profile made on the 1.06 build itself, E:\ms_perf\pgo106, is abandoned: picking it by default made a 1.06
 rem "configure" switch profiles and recompile everything, 20 min lost on 2026-11-30. Ask for it with PORT_PGO_PROFILE.)
-set "PGOPROF=E:\ms_perf\pgo\ms.profdata"
+set "PGOPROF=%~dp0ms.profdata"
 if defined PORT_PGO_PROFILE set "PGOPROF=%PORT_PGO_PROFILE%"
 set "PGOPROFF=%PGOPROF:\=/%"
 rem The profile's date goes into the flags (PORT_PGO_STAMP): Ninja does not track the profile
@@ -61,8 +63,10 @@ if defined PORT_SPU_FLOAT_EXACT set "FXOPT=-DPORT_SPU_FLOAT_EXACT=%PORT_SPU_FLOA
 
 rem SDL2, static (toolkit patch #158: controllers that are not XInput). Made by port\build_sdl2.bat;
 rem PORT_SDL2_DIR=<install dir, forward slashes> for another one. Missing: XInput controllers only.
-set "SDL2DIR=E:/ms_perf/ext/sdl2_install"
-if defined PORT_SDL2_DIR set "SDL2DIR=%PORT_SDL2_DIR%"
+set "SDL2DIR=%PORT_SDL2_DIR:\=/%"
+rem FFmpeg's headers (movies; its DLLs are loaded at run time): without them the exe has no movie decoder.
+set "FFMPEGOPT=-DPS3RECOMP_FFMPEG_RUNTIME=OFF"
+if exist "%PORT_FFMPEG_DIR%\include\libavcodec\avcodec.h" set "FFMPEGOPT=-DPS3RECOMP_FFMPEG_RUNTIME=ON -DPS3RECOMP_FFMPEG_INCLUDE_DIR=%PORT_FFMPEG_DIR:\=/%/include"
 
 if "%1"=="configure" if exist "%BUILD%\CMakeCache.txt" del "%BUILD%\CMakeCache.txt"
 if not exist "%BUILD%\CMakeCache.txt" (
@@ -70,10 +74,10 @@ if not exist "%BUILD%\CMakeCache.txt" (
     -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl ^
     -DCMAKE_BUILD_TYPE=Release ^
     "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS %PGOF%" "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc %PGOF%" ^
-    -DPS3RECOMP_DIR=I:/Projets/Recomp/ps3recomp "-DCMAKE_PREFIX_PATH=%SDL2DIR%" ^
-    -DPS3RECOMP_FFMPEG_RUNTIME=ON "-DPS3RECOMP_FFMPEG_INCLUDE_DIR=E:/ms_perf/ffmpeg/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1/include" ^
-    -DRECOMP_DIR=%RECOMP% ^
-    -DPython3_EXECUTABLE=I:/Projets/Recomp/.venv/Scripts/python.exe ^
+    "-DPS3RECOMP_DIR=%PS3RECOMP_DIR:\=/%" "-DCMAKE_PREFIX_PATH=%SDL2DIR%" ^
+    %FFMPEGOPT% ^
+    "-DRECOMP_DIR=%RECOMP%" ^
+    "-DPython3_EXECUTABLE=%PORT_PYTHON:\=/%" ^
     -DPORT_ENABLE_SPU=ON -DPORT_SPU_INPUTS= %V106OPT% %FFOPT% "%FXOPT%" "-DPORT_SPU_FLOAT_EXACT_DEFS=%PORT_SPU_FLOAT_EXACT_DEFS%" || exit /b 1
 rem SPU: lifted images live in port\spu\ (built by tools\build_spu_workloads.py --images
 rem work\BCES00484\spu_images, which includes the raw WWS job PM wrapped as pm_wwsjob.elf).

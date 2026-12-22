@@ -1,6 +1,6 @@
 """Relocate and lift the firmware SPURS/Sync library (libsre.prx) for the port.
 
-    I:/Projets/Recomp/.venv/Scripts/python.exe scripts/lift_libsre.py [--prx PATH] [--base 0x02000000]
+    python scripts/lift_libsre.py [--prx PATH] [--base 0x02000000]
 
 Input: game/firmware/libsre.prx, decrypted by the user from their own firmware
 (rpcs3 --installfw PS3UPDAT.PUP, then rpcs3 --decrypt dev_flash/sys/external/libsre.sprx).
@@ -18,6 +18,7 @@ After a relift: port\\build.bat configure.
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -37,7 +38,8 @@ REPLACED = {0x020125D8: "_cellSpursSendSignal -> HLE (port/libsre_lle.cpp)",
 
 def run(cmd):
     print("+", " ".join(str(c) for c in cmd), flush=True)
-    subprocess.run([str(c) for c in cmd], cwd=TOOLS, check=True)
+    subprocess.run([str(c) for c in cmd], cwd=TOOLS, check=True,
+                   env=dict({"PPU_CR_FUSE": "0"}, **os.environ))        # as scripts/lift_title.py
 
 
 def main():

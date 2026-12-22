@@ -3,12 +3,12 @@
 #   <game>\recomp\                                           everything else (see below)
 #   scripts\deploy_game.ps1 [-GameDir <root>] [-Exe <game exe>] [-Launcher <Launcher.exe>] [-NoData]
 # Since 2026-11-28 the game folder holds the 1.06 UPDATE build of the game (the version kept at the end):
-# the exe of E:\ms_perf\build106_pgo (port\build.bat with PORT_V106=1), recomp\EBOOT.elf = the decrypted
+# the exe port\build.bat makes (PORT_BUILD_106 of port\paths.bat), recomp\EBOOT.elf = the decrypted
 # EBOOT of the update (game\BCES00484_106), recomp\psarc_patches.bin = port\psarc_patches_106.bin and the six
 # data archives of the update in recomp\dev_hdd0\game\BLES00000\USRDIR (from the RPCS3 install).
 # The dump itself (PS3_GAME, PS3_DISC.SFB) is never touched and nothing is ever deleted.
 #   - before the first 1.06 deployment what it replaces (exe, launcher, EBOOT.elf, psarc_patches.bin) is
-#     copied to E:\ms_perf\exe\deployed_before_106\ (only while that folder holds no file yet);
+#     copied to PORT_DATA_ROOT\deployed_before_106\ (only while that folder holds no file yet);
 #   - our build outputs are replaced by the current ones: the two exes, the three Visual C++ runtime
 #     DLLs beside them (msvcp140, vcruntime140, vcruntime140_1), recomp\psarc_patches.bin,
 #     recomp\libsre_image.bin, recomp\EBOOT.elf;
@@ -22,18 +22,25 @@
 # another PC. NOT to be published: the game exe is the game's own code recompiled, EBOOT.elf,
 # dev_flash and libsre_image.bin come from the disc and the firmware.
 param(
-    [string]$GameDir = 'F:\Jeux\PS3\MotorStorm - Apocalypse (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi,Ko,Pl,Ru) (v02.00)',
+    [string]$GameDir = '',           # default: PS3_VFS_ROOT of port\local_paths.bat
     [string]$Exe = '',
-    [string]$Launcher = 'E:\ms_perf\launcher_target\release\Launcher.exe',
+    [string]$Launcher = '',          # default: the one launcher\build.bat makes
     [switch]$NoData
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-if (-not $Exe) { $Exe = 'E:\ms_perf\build106_pgo\MotorStormApocalypse.exe' }
+# The folders of this PC: what port\paths.bat gives (port\local_paths.bat, then its defaults).
+$loc = @{}
+foreach ($l in (cmd /d /c "call `"$repo\port\paths.bat`" & set")) { if ($l -match '^([^=]+)=(.*)$') { $loc[$Matches[1]] = $Matches[2] } }
+if (-not $GameDir) { $GameDir = $loc.PS3_VFS_ROOT }
+if (-not $Exe) { $Exe = Join-Path $loc.PORT_BUILD_106 'MotorStormApocalypse.exe' }
+if (-not $Launcher) {
+    $Launcher = Join-Path $loc.MS_LAUNCHER_TARGET 'release\Launcher.exe'
+}
 # The update's pieces must all exist: a 1.06 EBOOT with a disc exe (or the reverse) does not run.
 $elf106 = Join-Path $repo 'game\BCES00484_106\EBOOT.elf'
 $patches106 = Join-Path $repo 'port\psarc_patches_106.bin'
-$rpcs3Update = Join-Path (Split-Path $repo -Parent) 'tools\rpcs3\dev_hdd0\game\BCES00484\USRDIR'
+$rpcs3Update = $loc.MS_UPDATE_DIR
 foreach ($p in $Exe, $elf106, $patches106) { if (-not (Test-Path -LiteralPath $p)) { throw "missing, cannot deploy the 1.06 build: $p" } }
 if (-not (Test-Path -LiteralPath (Join-Path $GameDir 'PS3_GAME\USRDIR\ms3.psarc'))) { throw "not a MotorStorm: Apocalypse folder: $GameDir" }
 # "Launcher" is a common process name: only one that runs from this game folder counts (Lanceur.exe
@@ -62,7 +69,7 @@ function Seed([string]$from, [string]$to, [string[]]$exclude = @()) {           
 
 Write-Host "game folder: $GameDir"
 # First 1.06 deployment: keep what is replaced (the previous, disc-version setup).
-$bak = 'E:\ms_perf\exe\deployed_before_106'
+$bak = Join-Path $loc.PORT_DATA_ROOT 'deployed_before_106'
 if (-not (Test-Path -LiteralPath $bak) -or -not (Get-ChildItem -LiteralPath $bak -File -ErrorAction SilentlyContinue)) {
     New-Item -ItemType Directory -Force -Path $bak | Out-Null
     foreach ($f in 'MotorStormApocalypse.exe', 'Launcher.exe', 'recomp\EBOOT.elf', 'recomp\psarc_patches.bin') {
@@ -84,7 +91,7 @@ foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
 }
 # FFmpeg (LGPL, shared build, never in Git): the movies are decoded with it (XVID video, AC-3 audio);
 # loaded at run time by the toolkit, beside the exe. Without these three DLLs the movies are skipped.
-$ffbin = 'E:\ms_perf\ffmpeg\ffmpeg-n8.1-latest-win64-lgpl-shared-8.1\bin'
+$ffbin = Join-Path $loc.PORT_FFMPEG_DIR 'bin'
 foreach ($dll in 'avcodec-62.dll', 'avutil-60.dll', 'swresample-6.dll') {
     Put (Join-Path $ffbin $dll) (Join-Path $GameDir $dll)
 }
@@ -92,7 +99,7 @@ foreach ($dll in 'avcodec-62.dll', 'avutil-60.dll', 'swresample-6.dll') {
 # signed binaries (binary-redistribution licence, reproduced in THIRD_PARTY_NOTICES.md; never in Git),
 # loaded at run time beside the exe. Without them the option stays off. The upscaler DLL is the FSR temporal
 # anti-aliasing (PORT_AA=fsr, toolkit patch #155).
-$ffxbin = 'E:\ms_perf\ext\fsr-sdk-2.4.0\Kits\FidelityFX\signedbin'
+$ffxbin = if ($loc.PORT_FFX_BIN) { $loc.PORT_FFX_BIN } else { Join-Path $loc.MS_BASE 'fsr-sdk-2.4.0\Kits\FidelityFX\signedbin' }
 foreach ($dll in 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll') {
     Put (Join-Path $ffxbin $dll) (Join-Path $GameDir $dll)
 }
@@ -109,10 +116,10 @@ Put (Join-Path $repo 'work\firmware\libsre\libsre_image.bin') (Join-Path $data '
 if (-not $NoData) {
     # The save sits beside the exe, outside recomp\ (since 2026-12-04); the exe itself moves an old recomp\save there.
     if (-not (Test-Path -LiteralPath (Join-Path $data 'save'))) { Seed (Join-Path $repo 'port\gamedata') (Join-Path $GameDir 'Save') }
-    Seed 'F:\Jeux\PS3\_recomp\BCES00484\dev_hdd0' (Join-Path $data 'dev_hdd0') @('ms3patchv01*.psarc')
-    Seed 'F:\Jeux\PS3\_recomp\BCES00484\dev_hdd1' (Join-Path $data 'dev_hdd1')
-    Seed 'F:\Jeux\PS3\_recomp\BCES00484\shader_cache' (Join-Path $data 'shader_cache')
-    Seed (Join-Path (Split-Path $repo -Parent) 'tools\rpcs3\dev_flash') (Join-Path $data 'dev_flash')
+    Seed (Join-Path $loc.PORT_DATA_ROOT 'dev_hdd0') (Join-Path $data 'dev_hdd0') @('ms3patchv01*.psarc')
+    Seed (Join-Path $loc.PORT_DATA_ROOT 'dev_hdd1') (Join-Path $data 'dev_hdd1')
+    Seed (Join-Path $loc.PORT_DATA_ROOT 'shader_cache') (Join-Path $data 'shader_cache')
+    Seed $loc.PS3_DEV_FLASH (Join-Path $data 'dev_flash')
 }
 # The update's six data archives (610 MB), where the title looks for them; only when absent. After the Seed
 # above (creating the folder first would make Seed think dev_hdd0 is already there). The DISC build of the game

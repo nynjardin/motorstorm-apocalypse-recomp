@@ -28,11 +28,11 @@ the patch list when it exists). Format: "PSPATCH1", u32 count, then (u64 offset,
 bytes) per range, little-endian.
 """
 import argparse, json, os, re, struct, sys, zlib
+import local_paths                              # PS3_VFS_ROOT, MS_UPDATE_DIR
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PORT = os.path.normpath(os.path.join(HERE, '..', 'port'))
-ARCHIVE = ('F:/Jeux/PS3/MotorStorm - Apocalypse (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi,Ko,Pl,Ru) (v02.00)'
-           '/PS3_GAME/USRDIR/ms3.psarc')
+ARCHIVE = os.path.join(local_paths.game_dir(), 'PS3_GAME', 'USRDIR', 'ms3.psarc')
 
 
 class Psarc:
@@ -96,7 +96,7 @@ def best_deflate(raw):
     return best
 
 
-HDD_USRDIR = 'F:/Jeux/PS3/_recomp/BCES00484/dev_hdd0/game/BCES00484/USRDIR/'
+HDD_USRDIR = os.path.join(local_paths.update_dir(), '')
 
 
 def main():

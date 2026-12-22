@@ -14,6 +14,7 @@ rem   PS3_NET_PEERS=<ip,ip>  also send the LAN broadcasts to these addresses (no
 rem   PORT_LAN_LOCAL=<n>     test on one machine with n instances (1 = 2): instance N is
 rem                          127.0.0.N (scripts\lan_test.ps1 [-Players n]).
 setlocal
+call "%~dp0paths.bat"
 set "INST=%~2"
 if "%INST%"=="" set "INST=1"
 set "NAME=%~1"
@@ -76,12 +77,12 @@ set "PORT_RUN_LOG=%~dp0run_p%INST%.log"
 set "PAD_FILE=%TEMP%\motorstorm_pad%INST%.txt"
 set "PS3_TITLE=ps3recomp P%INST%"
 set "PS3_GAMEDATA_ROOT=%~dp0gamedata_p%INST%"
-set "PS3_HDD0_ROOT=F:\Jeux\PS3\_recomp\BCES00484_p%INST%\dev_hdd0"
-set "PS3_HDD1_ROOT=F:\Jeux\PS3\_recomp\BCES00484_p%INST%\dev_hdd1"
+set "PS3_HDD0_ROOT=%PORT_DATA_ROOT%_p%INST%\dev_hdd0"
+set "PS3_HDD1_ROOT=%PORT_DATA_ROOT%_p%INST%\dev_hdd1"
 rem First use: start from copies of instance 1's save and HDD cache (1.2 GB on F:), so that this
 rem instance does not replay the first-boot screens nor rebuild the cache.
 if not exist "%PS3_GAMEDATA_ROOT%" robocopy "%~dp0gamedata" "%PS3_GAMEDATA_ROOT%" /E /NFL /NDL /NJH /NJS >nul
-if not exist "%PS3_HDD1_ROOT%" robocopy "F:\Jeux\PS3\_recomp\BCES00484" "F:\Jeux\PS3\_recomp\BCES00484_p%INST%" /E /XD shader_cache /NFL /NDL /NJH /NJS >nul
+if not exist "%PS3_HDD1_ROOT%" robocopy "%PORT_DATA_ROOT%" "%PORT_DATA_ROOT%_p%INST%" /E /XD shader_cache /NFL /NDL /NJH /NJS >nul
 
 :run
 call "%~dp0run.bat"

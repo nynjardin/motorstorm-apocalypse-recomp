@@ -58,9 +58,9 @@ fn move_user_files(folder: &Path) {
     let _ = std::fs::remove_dir(&old_save); // only when empty
 }
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Where a newer version shows (the page compares VERSION with the one in the repository's
-/// launcher/src-tauri/Cargo.toml, ui/app.js): what "open" shows for "maj". Nothing is downloaded.
-const UPDATE_PAGE: &str = "https://github.com/nynjardin/motorstorm-apocalypse-recomp/commits/main";
+/// Where a newer version shows (the page compares VERSION with the latest published release, ui/app.js):
+/// what "open" shows for "maj". Nothing is downloaded.
+const UPDATE_PAGE: &str = "https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases/latest";
 /// The languages on the disc (BCES00484), as the codes PS3_LANG takes.
 const GAME_LANGS: [&str; 14] = ["en", "fr", "de", "es", "it", "nl", "pt", "sv", "no", "da", "fi", "ko", "pl", "ru"];
 /// The picture's size when the player chose none (the same default as port/portable.cpp).

@@ -453,3 +453,8 @@ if(APPLE)
         "-framework AppKit" "-framework Metal" "-framework QuartzCore" "-framework IOSurface")
     install(TARGETS ${PROJECT_NAME}_window RUNTIME DESTINATION bin)
 endif()
+
+# Without the FFmpeg headers the toolkit has no ps3_ffmpeg_get: hle_overrides.cpp then skips the movies.
+if(PS3RECOMP_FFMPEG_RUNTIME)
+  set_property(SOURCE hle_overrides.cpp APPEND PROPERTY COMPILE_DEFINITIONS PORT_HAVE_FFMPEG)
+endif()

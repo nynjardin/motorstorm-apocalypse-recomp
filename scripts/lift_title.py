@@ -5,7 +5,7 @@
     (+ optional SPU image extraction)
 
 Usage (from anywhere, with the project venv):
-    I:/Projets/Recomp/.venv/Scripts/python.exe scripts/lift_title.py BCES00484
+    python scripts/lift_title.py BCES00484
     ... --chunks 64 --jobs 12 --spu --skip-find
 
 Inputs : game/<TITLE>/EBOOT.elf           (decrypted by the user with RPCS3)
@@ -25,10 +25,10 @@ import sys
 import time
 from pathlib import Path
 
-PROJECT = Path(__file__).resolve().parent.parent          # i:/Projets/Recomp/MotorStorm
+PROJECT = Path(__file__).resolve().parent.parent          # this repository
 PS3RECOMP = PROJECT.parent / "ps3recomp"
 TOOLS = PS3RECOMP / "tools"
-PY = PROJECT.parent / ".venv" / "Scripts" / "python.exe"
+PY = sys.executable
 SHF_EXECINSTR = 0x4
 
 
@@ -56,7 +56,9 @@ def run(step: str, args: list[str], log) -> None:
     log.write(f"\n===== {step}: {' '.join(args)}\n")
     log.flush()
     # cwd=tools and no -I: the tools import their siblings (spu_elf, nid_database...).
-    r = subprocess.run([str(PY), *args], cwd=TOOLS, stdout=log, stderr=subprocess.STDOUT)
+    # PPU_CR_FUSE=0: the shape of the translation the port has been played with; 1 = compares and branches fused
+    # (toolkit patch #81, smaller code, no frame-rate gain measured, never played for long).
+    r = subprocess.run([str(PY), *args], cwd=TOOLS, env=dict({"PPU_CR_FUSE": "0"}, **os.environ), stdout=log, stderr=subprocess.STDOUT)
     if r.returncode:
         sys.exit(f"[{step}] failed (exit {r.returncode}); see {log.name}")
     print(f"[{step}] ok ({time.time() - t:.0f}s)", flush=True)

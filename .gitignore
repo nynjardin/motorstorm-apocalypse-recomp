@@ -7,6 +7,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/BUILDING.md
 !/LICENSE
 !/assets/
 !/scripts/
@@ -23,6 +24,8 @@
 !/port/*.bat
 !/port/CMakeLists.txt
 !/port/README.md
+# port\local_paths.bat: the folders of one PC (local_paths.example.bat is the model).
+/port/local_paths.bat
 !/port/config.toml
 !/port/func_hooks.txt
 !/port/psarc_edits.json
@@ -43,6 +46,7 @@
 /scripts/gamedata/
 /launcher/src-tauri/gen/
 /launcher/src-tauri/target/
+/launcher/src-tauri/target_public/
 # The game's own icon (scripts\make_game_icon.ps1, from the player's ICON0.PNG): never published.
 /launcher/src-tauri/icons/game.ico
 /.claude/settings.local.json

@@ -14,8 +14,12 @@ with spu_overlay_register_verified_region: keyed by the DMA source EA, and check
 byte against the lifted code at the first dispatch after each load, so a different bank at
 that EA falls back to the interpreter instead of running the wrong lift.
 
+With --v106 (the 1.06 build; a step of scripts/lift_spu_106.py) no snapshot is needed: a bank is two SPU programs of
+the EBOOT put one behind the other (V106_BANKS), read from work/BCES00484_106/spu_images; the file written then holds
+the 1.06 regions only, and the disc build needs its own run.
+
 Usage (cwd anywhere):
-    I:/Projets/Recomp/.venv/Scripts/python.exe scripts/lift_ms_plugins.py
+    python scripts/lift_ms_plugins.py [--v106]
 then `port\\build.bat configure` (new sources).
 """
 import os
@@ -51,7 +55,25 @@ BANKS = [
 V106_PATCH = {"ms_bankA": [(0x2D4B, 0x37), (0x2D57, 0x39), (0x2D58, 0x39)],
               "ms_bankB": [(0x46B, 0x37), (0x477, 0x39), (0x478, 0x39), (0x14EB, 0x37), (0x14F7, 0x39), (0x14F8, 0x39)]}
 
-MP3_PIC = os.path.join(ROOT, "..", "tools", "rpcs3", "dev_flash", "sys", "external", "flashMP3.pic")
+# 1.06: bank -> its pieces (SPU program of the EBOOT, offset in that file, length): what the title's PPU code copies.
+V106 = "--v106" in sys.argv
+V106_IMAGES = os.path.join(ROOT, "work", "BCES00484_106", "spu_images")
+V106_BANKS = {"ms_bankA": [("spu_1523c2d198b5", 0x80, 0x2800), ("spu_4d2de6749021", 0x80, 0x580)],
+              "ms_bankB": [("spu_8b26466476db", 0x100, 0x480), ("spu_57535a11d297", 0x100, 0x1080)]}
+V106_EA_SHIFT = 0x10A700        # the heap is that much lower than the disc build's
+if V106:
+    WORK = os.path.join(ROOT, "work", "BCES00484_106", "spu_ms")
+
+
+def bank_v106(name):
+    data = b"".join(open(os.path.join(V106_IMAGES, img + ".elf"), "rb").read()[off:off + size]
+                    for img, off, size in V106_BANKS[name])
+    os.makedirs(WORK, exist_ok=True)
+    open(os.path.join(WORK, name + ".bin"), "wb").write(data.ljust(SPAN, bytes(1)))
+
+
+DEV_FLASH = os.environ.get("PS3_DEV_FLASH") or os.path.join(ROOT, "..", "tools", "rpcs3", "dev_flash")
+MP3_PIC = os.path.join(DEV_FLASH, "sys", "external", "flashMP3.pic")
 MP3 = dict(name="ms_mp3", ea=0x193C7600, lsa=0x1A900, img=32,
            file_off=0x100, vaddr=0x80, seg_size=0xFF10, text_end=0x9430, span=0x10000)
 
@@ -126,6 +148,8 @@ def main():
     out.append("")
     regs = []
     for name, ea, extra, img in BANKS:
+        if V106:
+            bank_v106(name)
         binp = os.path.join(WORK, name + ".bin")
         elfp = os.path.join(WORK, name + ".elf")
         data = open(binp, "rb").read()
@@ -162,7 +186,7 @@ def main():
     if os.path.exists(MP3_PIC):
         lift_mp3(py, out, regs)
     else:
-        print("no flashMP3.pic (dev_flash): MP3 decoder left to the interpreter")
+        print("no flashMP3.pic (" + MP3_PIC + "): MP3 decoder left to the interpreter")
     out.append("#ifdef __cplusplus")
     out.append('extern "C"')
     out.append("#endif")
@@ -171,6 +195,9 @@ def main():
     for name, ea, img, end, lsa, span, code_lsa in regs:
         out.append(f"    spu_begin_image({img}); {name}_spu_recomp_register();")
         out.append(f"    {{ static const spu_overlay_code_segment seg = {{ 0x{code_lsa:X}, 0x{end:X}, {name}_code }};")
+        if V106:
+            out.append(f"      spu_overlay_register_verified_region(0x{ea - V106_EA_SHIFT:08X}u, 0x{lsa:X}, 0x{span:X}, {img}, &seg, 1); }}")
+            continue
         out.append(f"      spu_overlay_register_verified_region(0x{ea:08X}u, 0x{lsa:X}, 0x{span:X}, {img}, &seg, 1);")
         # the 1.06 EBOOT: same code, heap 0x10A700 lower (found with SPU_DUMP_OVL; the MP3 buffer is flashMP3.pic);
         # only the SDK version string inside the banks differs (350 / Rev 3420 -> 370 / Rev 3499), patched in a copy
@@ -179,7 +206,7 @@ def main():
         pats = " ".join("c[0x%X]=0x%02X;" % x for x in V106_PATCH.get(name, []))
         out.append("      { static uint8_t c[0x%X]; static spu_overlay_code_segment s106;" % end)
         out.append("        memcpy(c, %s_code, sizeof c); %s s106.lsa = seg.lsa; s106.size = seg.size; s106.bytes = c;" % (name, pats))
-        out.append(f"        spu_overlay_register_verified_region(0x{ea - 0x10A700:08X}u, 0x{lsa:X}, 0x{span:X}, {img}, &s106, 1); }}")
+        out.append(f"        spu_overlay_register_verified_region(0x{ea - V106_EA_SHIFT:08X}u, 0x{lsa:X}, 0x{span:X}, {img}, &s106, 1); }}")
         out.append("#endif")
         out.append("    }")
     out.append("    spu_begin_image(0);")

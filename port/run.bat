@@ -2,7 +2,8 @@
 rem Run the MotorStorm: Apocalypse port. Game data is read in place from the dump.
 setlocal
 rem PS3_VFS_ROOT set before the call = another game folder (a test copy: scripts\vfs_link_copy.ps1).
-if not defined PS3_VFS_ROOT set "PS3_VFS_ROOT=F:\Jeux\PS3\MotorStorm - Apocalypse (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi,Ko,Pl,Ru) (v02.00)"
+rem Folders of this PC: paths.bat, local_paths.bat.
+call "%~dp0paths.bat"
 set "ELF=%~dp0..\game\BCES00484\EBOOT.elf"
 rem PORT_V106=1: the 1.06 update EBOOT (built by port\build.bat; docs\PROGRESS.md "Port de l'EBOOT 1.06").
 rem THE DEFAULT since 2026-12-06 (exe E:\ms_perf\build106_pgo, log port\run106.log): PORT_DISC=1 runs the disc build.
@@ -14,7 +15,7 @@ if defined PORT_V106 if not defined PS3_GAME_ATTRIBUTES set "PS3_GAME_ATTRIBUTES
 rem 1.06 has PlayStation Move / Eye code: with the toolkit's virtual camera attached it loops on cellCameraOpenEx and the boot stalls.
 if defined PORT_V106 if not defined PS3_CAMERA set "PS3_CAMERA=0"
 rem Firmware files the title reads (Multistream's flashMP3.pic): the user's RPCS3 install.
-set "PS3_DEV_FLASH=I:\Projets\Recomp\tools\rpcs3\dev_flash"
+rem (PS3_DEV_FLASH, set by paths.bat)
 rem Multistream loads codec code (flashMP3.pic...) into SPU local store at run time and calls it:
 rem no lift can exist for it, so the SPU interpreter runs it (otherwise the mixer task dies).
 if not defined SPU_INTERP_UNLIFTED set "SPU_INTERP_UNLIFTED=1"
@@ -141,7 +142,7 @@ rem D3D12 per-frame vertex buffer: a race frame needs ~2.2M (default 393216: its
 rem post-processing were dropped). Costs n * 512 bytes of upload heap (~1.5 GB here).
 if not defined RSX_MAX_VERTICES set "RSX_MAX_VERTICES=3145728"
 rem Compiled guest shaders (D3DCompile bytecode), reused across runs: the race start compiles ~1100.
-if not defined RSX_SHADER_CACHE set "RSX_SHADER_CACHE=F:\Jeux\PS3\_recomp\BCES00484\shader_cache"
+if not defined RSX_SHADER_CACHE set "RSX_SHADER_CACHE=%PORT_DATA_ROOT%\shader_cache"
 rem The toolkit replaces a VS projection whose c[0].x is outside (0,8) by a fixed perspective
 rem (a vkcube workaround): this title's shadow-map matrices have c00 < 0, so every shadow caster
 rem got depth ~1/99 and the sun cast no shadows. Off for this title.
@@ -151,8 +152,8 @@ rem 3840x2160) before calling this file; main.cpp turns it into RSX_OUT / RSX_RT
 rem lists of fragment programs that need care under a scale (RSX_WPOS_HOST, RSX_FP_GUEST_GRID).
 rem Not set here: 1280x720, the title's own display mode, stays the default.
 rem The title's HDD (game data + ~700 cache files, 100+ MB): on F:, next to the dumps, not on I:.
-if not defined PS3_HDD0_ROOT set "PS3_HDD0_ROOT=F:\Jeux\PS3\_recomp\BCES00484\dev_hdd0"
-if not defined PS3_HDD1_ROOT set "PS3_HDD1_ROOT=F:\Jeux\PS3\_recomp\BCES00484\dev_hdd1"
+if not defined PS3_HDD0_ROOT set "PS3_HDD0_ROOT=%PORT_DATA_ROOT%\dev_hdd0"
+if not defined PS3_HDD1_ROOT set "PS3_HDD1_ROOT=%PORT_DATA_ROOT%\dev_hdd1"
 rem Save data and trophies: the toolkit's default is .\gamedata relative to the CURRENT directory,
 rem so a launch from another directory started on a blank save (first-boot screen/pad setup) and
 rem left a stray gamedata\ there. Pinned next to this script, wherever the launch comes from.
@@ -164,6 +165,9 @@ rem EBOOT opens ms3patchv0101/0102 from there too and then loads for ever (found
 set "P106=%PS3_HDD0_ROOT%\game\BLES00000\_patches106"
 set "PUSR=%PS3_HDD0_ROOT%\game\BLES00000\USRDIR"
 if defined PORT_V106 if exist "%P106%\ms3patchv01*.psarc" move /Y "%P106%\ms3patchv01*.psarc" "%PUSR%\" >nul
+rem First run on a PC: the update's six archives (610 MB) are copied from where RPCS3 installed them.
+if defined PORT_V106 if not exist "%PUSR%\ms3patchv0106.psarc" if exist "%MS_UPDATE_DIR%\ms3patchv0106.psarc" robocopy "%MS_UPDATE_DIR%" "%PUSR%" ms3patchv010*.psarc /NFL /NDL /NJH /NJS >nul
+if defined PORT_V106 if not exist "%PUSR%\ms3patchv0106.psarc" echo [run] the update's ms3patchv0101..0106.psarc are missing: set MS_UPDATE_DIR in port\local_paths.bat
 if not defined PORT_V106 if exist "%PUSR%\ms3patchv01*.psarc" move /Y "%PUSR%\ms3patchv01*.psarc" "%P106%\" >nul
 rem Files of ms3.psarc replaced at read time (menus: docs\reseau.md), the disc is not touched:
 rem the patch list made by scripts\psarc_patch.py, when it exists. PORT_PSARC_PATCHES=0 = off.
@@ -177,11 +181,11 @@ rem auto = PlayStation ones when a Sony pad is plugged in (port\pad_glyphs.cpp).
 if not defined PORT_PAD_GLYPHS_FILE if exist "%~dp0pad_glyphs_xbox.bin" set "PORT_PAD_GLYPHS_FILE=%~dp0pad_glyphs_xbox.bin"
 rem PORT_EXE = another build of the port (an A/B exe, the PGO builds on E:: port\build_pgo.bat).
 if not defined PORT_EXE set "PORT_EXE=%~dp0build\MotorStormApocalypse.exe"
-if defined PORT_V106 if "%PORT_EXE%"=="%~dp0build\MotorStormApocalypse.exe" set "PORT_EXE=E:\ms_perf\build106_pgo\MotorStormApocalypse.exe"
+if defined PORT_V106 if "%PORT_EXE%"=="%~dp0build\MotorStormApocalypse.exe" set "PORT_EXE=%PORT_BUILD_106%\MotorStormApocalypse.exe"
 rem PORT_RUN_LOG = another log file (a second instance on the same machine: run_lan.bat).
 if not defined PORT_RUN_LOG set "PORT_RUN_LOG=%~dp0run.log"
 if defined PORT_V106 if "%PORT_RUN_LOG%"=="%~dp0run.log" set "PORT_RUN_LOG=%~dp0run106.log"
 rem A crash writes its own minidump here (port\crash_dump.cpp, docs\debugging.md); PORT_CRASH_DUMP=0 = none.
-if not defined PORT_CRASH_DUMP set "PORT_CRASH_DUMP=E:\ms_perf\crash\auto"
+if not defined PORT_CRASH_DUMP set "PORT_CRASH_DUMP=%PORT_DATA_ROOT%\crash"
 "%PORT_EXE%" "%ELF%" "%PS3_VFS_ROOT%" %* > "%PORT_RUN_LOG%" 2>&1
 echo exit code %ERRORLEVEL% (log: %PORT_RUN_LOG%)

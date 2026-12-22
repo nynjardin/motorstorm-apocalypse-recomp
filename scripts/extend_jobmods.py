@@ -25,7 +25,7 @@ SUF = '' if TITLE == 'BCES00484' else '_106'
 REG = os.path.join(SPU, 'jobmods_register%s.c' % SUF)
 MAN = os.path.join(SPU, 'jobmods_manifest%s.json' % SUF)
 ELF = os.path.join(ROOT, 'game', TITLE, 'EBOOT.elf')
-BAK = r'E:\ms_perf\racine_E_2026-11\jobmods_register%s.c.before_extend.bak' % SUF
+BAK = REG + '.before_extend.bak'
 TOOLS = os.path.normpath(os.path.join(ROOT, '..', 'ps3recomp', 'tools'))
 sys.path.insert(0, TOOLS)
 sys.path.insert(0, HERE)

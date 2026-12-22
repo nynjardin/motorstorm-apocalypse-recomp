@@ -118,33 +118,23 @@ Recomp\
 └── MotorStorm\    this repository
 ```
 
-The steps, in order:
+**The step-by-step guide is [BUILDING.md](BUILDING.md)**: tools, files to prepare, translation, build, first run. In
+short, once the files are in place:
 
-1. **The toolkit**: clone ps3recomp, check out the commit named in
-   [toolkit/BASE.txt](toolkit/BASE.txt), `git apply` `toolkit\ps3recomp_local.diff`, then copy
-   `toolkit\new_files\` over it.
-2. **The game**: install the six update packages once with RPCS3, which gives the 1.06
-   `EBOOT.BIN` and `ms3patchv0101..0106.psarc`; decrypt that `EBOOT.BIN` (`rpcs3.exe --decrypt`) and
-   put the result in `game\BCES00484_106\`.
-3. **The translation**: `python scripts\lift_title.py BCES00484_106 --spu`, then
-   `MS_TITLE=BCES00484_106 python scripts\func_hooks.py`, and the SPU job modules chain of
-   `scripts\jobmods_v106.py`. The full procedure (firmware, SPU modules, order of the steps) is in
-   `.claude\skills\ps3-lift\SKILL.md`.
-4. **The menu changes**: `python scripts\psarc_patch.py --v106 --edits port\psarc_edits_106.json`.
-5. **The build**: optionally `port\build_sdl2.bat <SDL2 source folder>` first (SDL 2 as a static
-   library, found by the next step), then `port\build.bat configure`, then `port\build.bat` (about
-   twenty minutes for a full build; `port\build_pgo.bat` makes a profile-guided build, about one
-   frame per second faster).
-6. **Running it**: `port\run.bat` (development), `port\run_lan.bat [name] [instance]` for
-   multiplayer, or the player's folder with the launcher (`launcher\build.bat`, then
-   `scripts\deploy_game.ps1`, which puts the exe, `Launcher.exe` and the DLLs at the root of the
-   game folder).
+```
+python scripts\prepare_106.py --check
+python scripts\prepare_106.py
+port\build.bat configure
+port\run.bat
+```
 
-The disc build (`PORT_DISC=1` before `build.bat` and `run.bat`) needs the same steps with
-`BCES00484` and the disc's own `EBOOT.BIN`. The addresses and structure offsets that differ between
-the two builds are in `port\title_addrs.h`. Many scripts and the `.bat` files still carry the paths
-of the machine the project was born on (`I:\Projets\Recomp`, `F:\Jeux\PS3`, `E:\ms_perf`): adapt
-them to yours.
+If your folders are not the ones above, write them in `port\local_paths.bat` (model: `port\local_paths.example.bat`).
+
+The guide covers the 1.06 build, the one the port runs. The disc's v02.00 build (`PORT_DISC=1` before `build.bat` and
+`run.bat`) has no such single command: part of its sound code was captured from a running game. The addresses and
+structure offsets that differ between the two are in `port\title_addrs.h`. The scripts of the guide work from any
+folder; the measuring and debugging ones in `scripts\` still carry the paths of the machine the project was born on
+(`I:\Projets\Recomp`, `F:\Jeux\PS3`, `E:\ms_perf`).
 
 ## Movies, and a smaller copy of the game
 

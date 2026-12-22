@@ -2,25 +2,24 @@
 
     python scripts/jobmods_tu_106.py <raw register TU of tools/lift_jobmods.py>
 
-The raw TU has none of the port's hand edits. This keeps the disc TU's preamble (jm_on / jm_code_len /
-jm_span helpers, PORT_JOBMODS_* switches) and its constructor gate, and rewrites each block of the raw
-one the way scripts/trim_jobmods.py does for the disc (guard by jm_on, verified span trimmed to the code).
-Then, with MS_TITLE=BCES00484_106: relift_jobmods.py --merge, extend_jobmods.py, add_base0_at8000.py,
-direct_bie.py (docs/spu.md "Regeneration order"; add_base0_jobmods / relift_base0 are not needed: the
-tool finds the base-0 modules itself since patch #21).
+The raw TU has none of the port's own code: scripts/jobmods_register_port.c holds it (the jm_on / jm_code_len /
+jm_span helpers, the PORT_JOBMODS_* switches, the constructor's gate). Each block of the raw TU is rewritten the way
+scripts/trim_jobmods.py does for the disc (guard by jm_on, verified span trimmed to the code).
+One step of scripts/lift_spu_106.py, which runs the whole chain in order.
 """
 import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPU = os.path.normpath(os.path.join(HERE, '..', 'port', 'spu'))
 NL2 = chr(13) + chr(10)
-disc = open(os.path.join(SPU, 'jobmods_register.c'), encoding='latin-1', newline='').read().replace(NL2, chr(10))
+port = open(os.path.join(HERE, 'jobmods_register_port.c'), encoding='utf-8', newline='').read().replace(NL2, chr(10))
 raw = open(sys.argv[1], encoding='latin-1', newline='').read().replace(NL2, chr(10))
-anchor = 'extern void spu_begin_image(int image_id);\n'
-pre = disc[:disc.index(anchor) + len(anchor)]
-body = raw[raw.index(anchor) + len(anchor):]
-# constructor of the disc TU (PORT_JOBMODS gate)
-tail = disc[disc.index('#include <stdlib.h>\n__attribute__((constructor))'):]
+part2 = '/* ==== part 2: the constructor, in place of the generated one ==== */' + chr(10)
+pre, tail = port.split(part2)
+anchor = 'extern void spu_begin_image(int image_id);' + chr(10)
+at = raw.index(anchor)
+pre = raw[:at] + pre + chr(10) + anchor
+body = raw[at + len(anchor):]
 body = body[:body.index('__attribute__((constructor))')]
 
 blk = re.compile(r'    \{ static const spu_overlay_code_segment seg = \{(0x[0-9A-Fa-f]+u), sizeof (code_(\d+)), code_\3\};(.*?)'

@@ -16,7 +16,7 @@ port/spu/jobmods_manifest.json yet:
 
 Then: scripts/direct_bie.py, port\\build.bat configure.
 usage: add_base0_jobmods.py [--dry-run]
-Backup of the register TU: E:/ms_perf/jobmods_register.c.before_base0
+Backup of the register TU: <register TU>.before_base0.bak
 """
 import hashlib, json, os, re, shutil, struct, sys
 
@@ -26,7 +26,7 @@ import relift_jobmods as R   # noqa: E402  (chdir to the toolkit tools, imports 
 
 L, SPU, MAN, ELF, BASE = R.L, R.SPU, R.MAN, R.ELF, R.BASE
 REG = R.REG
-BAK = 'E:/ms_perf/jobmods_register%s.c.before_base0' % R.SUF
+BAK = REG + '.before_base0.bak'
 
 
 def fmt_array(name, data, nl):
