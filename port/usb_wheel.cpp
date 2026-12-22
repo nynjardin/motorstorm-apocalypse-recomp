@@ -12,7 +12,7 @@
  *   PORT_WHEEL=fake                 none (tests): WHEEL_FILE=<path> moves it, one line:
  *       <steering -1000..1000> <throttle 0..1000> <brake 0..1000> <clutch 0..1000> [buttons, hex] [hat 0-7, 8 = released]
  *     or "x" = unplugged. Buttons: wheel.h.
- * The force feedback commands are only written to the log (step 3: to the wheel).
+ * The force feedback commands go to that wheel (wheel_haptic.cpp); the first ones are written to the log.
  *
  * Threads: every callback into the title comes from one host thread (the console's USB thread); nothing is called
  * back from inside a cellUsbd call, whose caller may hold the driver's locks. */
@@ -139,13 +139,14 @@ void make_report(const Wheel& w, uint8_t r[11])
     r[8] = r[9] = 0x80;                            /* gear lever at rest */
 }
 
-void log_force(uint32_t buffer, uint32_t length)
+void take_force(uint32_t buffer, uint32_t length)
 {
     static uint8_t last[16];
     static unsigned lines, total;
     uint8_t b[16] = {};
     const uint32_t n = length < sizeof b ? length : (uint32_t)sizeof b;
     for (uint32_t i = 0; i < n; i++) b[i] = vm_read8(buffer + i);
+    wheel_force_command(b, n);
     total++;
     if (std::memcmp(b, last, sizeof b) == 0 || lines >= 400) return;
     std::memcpy(last, b, sizeof b);
@@ -191,6 +192,7 @@ void unplug()
         g_reading = false;
     }
     wheel_sdl_in_use(false);
+    wheel_force_reset();
     if (reading) ppu_guest_call(r.callback, NO_ANSWER, 0, r.arg, 0, 0, 0, 0, 0);
     const uint32_t ops = g_owner_ops.exchange(0);
     if (!ops) return;
@@ -344,7 +346,7 @@ void usbd_interrupt(ppu_context* c)                /* (pipe, buffer, length, cal
         g_read = { buffer, length, arg(c, 3), arg(c, 4) };
         g_reading = true;
     } else if (arg(c, 0) == PIPE_OUT) {
-        log_force(buffer, length);
+        take_force(buffer, length);
         finish({ arg(c, 3), 0, length, arg(c, 4) });
     } else {
         return ret(c, USBD_INVALID);

@@ -76,7 +76,14 @@ const TEXT = {
     wheel: "Steering wheel",
     wheel_off: "None",
     wheel_auto: "Automatic (the first one plugged in)",
-    wheel_help: "Experimental. The game sees a Logitech G27, whatever the brand: it then has its own wheel page (Options, Controller). Force feedback is not sent to the wheel yet.",
+    wheel_help: "Experimental. The game sees a Logitech G27, whatever the brand: it then has its own wheel page (Options, Controller).",
+    wheel_force: "Force feedback",
+    wheel_force_off: "off",
+    wheel_force_help: "The most the wheel may push, in percent of what it can do. Start low, above all with a direct drive wheel: it can hurt. The game has its own force setting too (Options, Controller). No force in the menus, on pause or when another window is active.",
+    wheel_invert: "Inverted (the test below pushes to the right)",
+    wheel_push: "Test: a short push to the left",
+    wheel_push_done: "Sent. Wrong way: tick \"Inverted\".",
+    wheel_push_failed: (why) => `No force feedback: ${why}`,
     wheel_pad: "The controller, when a wheel is plugged in",
     wheel_pad_helps: "Helps the wheel (same player: menus, start...)",
     wheel_pad_2: "Is player 2",
@@ -235,7 +242,14 @@ const TEXT = {
     wheel: "Volant",
     wheel_off: "Aucun",
     wheel_auto: "Automatique (le premier branché)",
-    wheel_help: "Expérimental. Le jeu voit un Logitech G27, quelle que soit la marque : il propose alors sa propre page de volant (Options, Manette). Le retour de force n'est pas encore envoyé au volant.",
+    wheel_help: "Expérimental. Le jeu voit un Logitech G27, quelle que soit la marque : il propose alors sa propre page de volant (Options, Manette).",
+    wheel_force: "Retour de force",
+    wheel_force_off: "coupé",
+    wheel_force_help: "Le maximum que le volant peut pousser, en pourcentage de ce dont il est capable. Commencez bas, surtout avec un volant direct drive : il peut blesser. Le jeu a aussi son propre réglage de force (Options, Manette). Aucune force dans les menus, en pause ou quand une autre fenêtre est active.",
+    wheel_invert: "Inversé (le test ci-dessous pousse à droite)",
+    wheel_push: "Test : une courte poussée à gauche",
+    wheel_push_done: "Envoyé. Mauvais sens : cochez « Inversé ».",
+    wheel_push_failed: (why) => `Pas de retour de force : ${why}`,
     wheel_pad: "La manette, quand un volant est branché",
     wheel_pad_helps: "Aide le volant (même joueur : menus, start...)",
     wheel_pad_2: "Est le joueur 2",
@@ -767,7 +781,8 @@ function showWheel() {
   }
   sel.value = want;
   $("wheel-pad").value = settings.wheel_pad || "";
-  $("wheel-card").hidden = !want;
+  $("wheel-card").hidden = $("wheel-force-card").hidden = !want;
+  showForce();
   const d = wheelDevices.get(wheelKey()), map = wheelMap(), rows = $("wheel-rows");
   $("wheel-status").textContent = running.length ? t("wheel_running") : !d ? t("wheel_none")
     : t(parseSource(map.throttle) && parseSource(map.brake) ? "wheel_seen" : "wheel_pedals", d.name);
@@ -796,6 +811,13 @@ function showWheel() {
   }
   showWheelBars();
 }
+function showForce() {
+  $("wheel-force").value = settings.wheel_force;
+  $("wheel-invert").checked = settings.wheel_invert;
+  $("wheel-force-text").textContent = forceText(settings.wheel_force);
+  $("wheel-push").disabled = !wheelDevices.has(wheelKey()) || !settings.wheel_force;
+}
+function forceText(v) { return v > 0 ? `${v} %` : t("wheel_force_off"); }
 function showWheelBars() {
   const map = wheelMap();
   for (const bar of document.querySelectorAll("#wheel-rows .bar i")) {
@@ -817,6 +839,8 @@ function wheelLine(line) {
   } else if (f[0] === "gone") {
     wheelDevices.delete(f[1]);
     endLearn();
+  } else if (f[0] === "push") {
+    $("wheel-push-text").textContent = f[2] ? t("wheel_push_failed", f[2]) : t("wheel_push_done");
   } else if (f[0] === "st" && f.length >= 5) {
     const d = wheelDevices.get(f[1]);
     if (!d) return;
@@ -1010,6 +1034,8 @@ function readPage() {
   settings.pad = $("pad").value;
   settings.wheel = $("wheel").value;
   settings.wheel_pad = $("wheel-pad").value;
+  settings.wheel_force = Number($("wheel-force").value);
+  settings.wheel_invert = $("wheel-invert").checked;
   settings.extra = $("extra").value;
   // settings.dev and settings.local_test are kept up to date by the Dev section itself.
 }
@@ -1054,9 +1080,15 @@ async function play(instance) {
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
 $("fps").addEventListener("input", showFpsHelp);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "mblur", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad", "wheel", "wheel-pad"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "mblur", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad", "wheel", "wheel-pad", "wheel-force", "wheel-invert"])
   $(id).addEventListener("change", saveNow);
 $("wheel").addEventListener("change", () => { if (learn) endLearn(); else showWheel(); readPads(true); });
+$("wheel-force").addEventListener("input", () => { $("wheel-force-text").textContent = forceText(Number($("wheel-force").value)); });
+$("wheel-force").addEventListener("change", () => showForce());
+$("wheel-push").addEventListener("click", () => {
+  $("wheel-push-text").textContent = "";
+  invoke("wheel_push", { device: wheelKey(), percent: settings.wheel_force, invert: settings.wheel_invert }).catch((e) => message(String(e), true));
+});
 $("wheel-reset").addEventListener("click", () => { delete settings.wheel_maps[wheelKey()]; showWheel(); saveNow(); });
 // The language: saved like any setting, then the whole page is shown again (the Rust side
 // answers in the new language too).

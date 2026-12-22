@@ -298,6 +298,7 @@ int claim(int index)
         std::fprintf(stderr, "[wheel] %s %s: %d axes, %d buttons, %d hats\n", g_main.key.c_str(), name ? name : "?",
                      SDL_JoystickNumAxes(g_main.joy), SDL_JoystickNumButtons(g_main.joy), SDL_JoystickNumHats(g_main.joy));
         choose_map();
+        wheel_haptic_open(g_main.joy);
         return 1;
     }
     if (g_main.joy && key != g_main.key)
@@ -320,6 +321,7 @@ void tick()
         if (!SDL_JoystickGetAttached(g_extra[i].joy)) { close_device(g_extra[i]); g_extra.erase(g_extra.begin() + i); }
     if (g_main.joy && !SDL_JoystickGetAttached(g_main.joy)) {
         std::fprintf(stderr, "[wheel] %s unplugged\n", g_main.key.c_str());
+        wheel_haptic_close();
         close_device(g_main);
     }
     Wheel w;
@@ -332,6 +334,9 @@ void tick()
         unsigned m = 0;
         for (int k = HAT0; k < CONTROLS; k++) if (value(g_map[k], false) > 0.5f) m |= 1u << (k - HAT0);
         w.hat = hat_of(m);
+        const Source& s = g_map[0];
+        const bool own = s.kind == 'a' && (s.device.empty() || s.device == g_main.key);
+        wheel_haptic_tick(w.steering, s.from, s.to, own && g_in_use);
     }
     std::lock_guard<std::mutex> l(g_lock);
     g_wheel = w;
@@ -436,15 +441,23 @@ extern "C" void port_wheel_list(void)
 /* `--wheel-watch`: what the wheels and pedals say, until stdin closes (the launcher keeps it open). Lines:
  *   dev   VID:PID  0|1 (wheel)  axes  buttons  hats  default map  name
  *   gone  VID:PID
- *   st    VID:PID  <axis,axis..>  <pressed button,button..>  <hat,hat..>          when something changed */
+ *   st    VID:PID  <axis,axis..>  <pressed button,button..>  <hat,hat..>          when something changed
+ *   push  VID:PID  <what went wrong, or nothing>                                   answer to a push
+ * It takes lines too: "push VID:PID <percent> <0|1 inverted>", a short push to the left (wheel_haptic.cpp). */
+namespace { struct { std::string key; int percent = 0; bool inverted = false; } g_push; }
+
 extern "C" int port_wheel_watch(void)
 {
     cellPad_host_sdl_hints();
     if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) < 0) return 1;
     CreateThread(nullptr, 0, [](void*) -> DWORD {
-        char b[64];
-        DWORD n;
-        while (ReadFile(GetStdHandle(STD_INPUT_HANDLE), b, sizeof b, &n, nullptr) && n) {}
+        char b[64], key[16];
+        int percent, inverted;
+        while (std::fgets(b, sizeof b, stdin))
+            if (std::sscanf(b, "push %15s %d %d", key, &percent, &inverted) == 3) {
+                std::lock_guard<std::mutex> l(g_lock);
+                g_push = { key, percent, inverted != 0 };
+            }
         ExitProcess(0);
     }, nullptr, 0, nullptr);
     struct Seen { Device d; std::string last; };
@@ -455,6 +468,7 @@ extern "C" int port_wheel_watch(void)
         for (size_t i = open.size(); i-- > 0;)
             if (!SDL_JoystickGetAttached(open[i].d.joy)) {
                 std::printf("gone\t%s\n", open[i].d.key.c_str());
+                wheel_haptic_push(nullptr, 0, false);
                 close_device(open[i].d);
                 open.erase(open.begin() + i);
             }
@@ -469,6 +483,16 @@ extern "C" int port_wheel_watch(void)
                         SDL_JoystickNumButtons(s.d.joy), SDL_JoystickNumHats(s.d.joy), default_map(key).c_str(), name_of(i));
             open.push_back(s);
         }
+        decltype(g_push) push;
+        {
+            std::lock_guard<std::mutex> l(g_lock);
+            std::swap(push, g_push);
+        }
+        for (const Seen& s : open)
+            if (s.d.key == push.key) {
+                const char* wrong = wheel_haptic_push(s.d.joy, push.percent, push.inverted);
+                std::printf("push\t%s\t%s\n", push.key.c_str(), wrong ? wrong : "");
+            }
         for (Seen& s : open) {
             std::string t = "st\t" + s.d.key + "\t";
             for (int a = 0, n = SDL_JoystickNumAxes(s.d.joy); a < n; a++) {

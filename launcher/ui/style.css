@@ -216,7 +216,8 @@ input.invalid { border-color: var(--bad); }
 .wheel-row .bar i { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--accent); }
 .wheel-row button { padding: 4px 10px; font-size: 12px; }
 .wheel-row.learning { background: rgba(245, 168, 0, .1); }
-#wheel-card .side-buttons { margin-top: 12px; }
+#wheel-card .side-buttons, #wheel-force-card .side-buttons { margin-top: 12px; }
+#wheel-push-text { margin: 0; align-self: center; }
 
 /* --- bottom bar --- */
 .bottombar {

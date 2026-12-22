@@ -22,3 +22,16 @@ bool wheel_sdl_setup(void);
 bool wheel_sdl_read(Wheel& w);
 /* The title reads the virtual wheel (true) or not: only then are the controller's presses taken from port 0. */
 void wheel_sdl_in_use(bool in_use);
+
+/* ---- force feedback (wheel_haptic.cpp) ---- */
+
+/* A command the title wrote to the G27, from any thread; reset: the wheel is unplugged. */
+void wheel_force_command(const unsigned char* b, unsigned length);
+void wheel_force_reset(void);
+/* From the SDL thread, `joystick` = the open SDL_Joystick. tick: at each pass, with the wheel's position (-1..1), its
+ * axis' raw values at full left and full right, and whether the title reads the wheel. */
+void wheel_haptic_open(void* joystick);
+void wheel_haptic_close(void);
+void wheel_haptic_tick(float position, int from, int to, bool in_use);
+/* The launcher's test: a short mild push to the left. nullptr = done, else what went wrong. joystick null: let go of it. */
+const char* wheel_haptic_push(void* joystick, int percent, bool invert);

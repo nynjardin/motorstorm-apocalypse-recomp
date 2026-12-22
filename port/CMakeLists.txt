@@ -204,6 +204,7 @@ add_executable(${PROJECT_NAME}
     jpg_enc.cpp         # cellJpgEnc (photo mode: photo.jpg / thumb.jpg), docs/hle.md
     usb_wheel.cpp       # PORT_WHEEL: a Logitech G27 for the title's own wheel driver
     wheel_sdl.cpp       # the player's steering wheel behind it, read through SDL2
+    wheel_haptic.cpp    # the title's forces on that wheel
     port_hwwatch.cpp    # PORT_HWWATCH / PORT_LISTDUMP debugging aids
     net_hooks.cpp       # entry hooks on the title's online code (scripts/func_hooks.py, docs/reseau.md)
     diag_hooks.cpp      # 1.06 only: PORT_DIAG_FENCE logging hooks (docs/PROGRESS.md)
@@ -467,7 +468,7 @@ if(WIN32 AND PS3RECOMP_PAD_SDL_EXTRA)
   foreach(_sdl SDL2::SDL2-static SDL2::SDL2)
     if(TARGET ${_sdl})
       target_link_libraries(${PROJECT_NAME} PRIVATE ${_sdl})
-      set_property(SOURCE wheel_sdl.cpp APPEND PROPERTY COMPILE_DEFINITIONS PORT_HAVE_SDL2)
+      set_property(SOURCE wheel_sdl.cpp wheel_haptic.cpp APPEND PROPERTY COMPILE_DEFINITIONS PORT_HAVE_SDL2)
       break()
     endif()
   endforeach()

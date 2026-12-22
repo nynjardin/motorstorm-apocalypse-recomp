@@ -123,6 +123,11 @@ struct Settings {
     wheel: String,
     /// What the controller does beside the wheel (PORT_WHEEL_PAD): "" = helps it, same player; "2" = player 2.
     wheel_pad: String,
+    /// Force feedback (PORT_WHEEL_FFB): the most the forces may reach, in percent of the wheel's own; 0 = off. Low by
+    /// default: a direct drive wheel can hurt.
+    wheel_force: u32,
+    /// The wheel pushes the wrong way (PORT_WHEEL_FFB_INVERT).
+    wheel_invert: bool,
     /// What the player assigned, per wheel: "0EB7:0020" -> control -> source (port/wheel_sdl.cpp). Only what differs
     /// from the wheel's defaults.
     wheel_maps: BTreeMap<String, BTreeMap<String, String>>,
@@ -179,6 +184,8 @@ impl Default for Settings {
             pad: String::new(),
             wheel: String::new(),
             wheel_pad: String::new(),
+            wheel_force: 30,
+            wheel_invert: false,
             wheel_maps: BTreeMap::new(),
             local_test: false,
             dev: BTreeMap::new(),
@@ -343,6 +350,7 @@ impl Settings {
         let source_ok = |s: &str| s.len() <= 48 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '/'));
         if !(self.wheel.is_empty() || self.wheel == "auto" || valid_device(&self.wheel))
             || !["", "2"].contains(&self.wheel_pad.as_str())
+            || self.wheel_force > 100
             || !self.wheel_maps.iter().all(|(device, map)| {
                 valid_device(device) && map.iter().all(|(control, source)| valid_variable_name(control) && source_ok(source))
             })
@@ -491,6 +499,10 @@ impl Settings {
             set("PORT_WHEEL", &self.wheel);
             if !self.wheel_pad.is_empty() {
                 set("PORT_WHEEL_PAD", &self.wheel_pad);
+            }
+            set("PORT_WHEEL_FFB", &self.wheel_force.to_string());
+            if self.wheel_invert {
+                set("PORT_WHEEL_FFB_INVERT", "1");
             }
             for (device, map) in &self.wheel_maps {
                 let list: Vec<String> = map.iter().map(|(control, source)| format!("{control}={source}")).collect();
@@ -886,6 +898,19 @@ fn end_watch(watch: &mut Option<Child>) {
     }
 }
 
+/// A short push of the wheel to the left, at that force (wheel_haptic.cpp keeps it mild): the player sees that force
+/// feedback works, and which way it goes. The answer is a "push" line.
+#[tauri::command]
+fn wheel_push(launcher: State<Launcher>, device: String, percent: u32, invert: bool) -> Result<(), String> {
+    use std::io::Write;
+    if !valid_device(&device) {
+        return Err("device".into());
+    }
+    let mut watch = launcher.watch.lock().unwrap();
+    let input = watch.as_mut().and_then(|c| c.stdin.as_mut()).ok_or("not watching")?;
+    writeln!(input, "push {device} {percent} {}", invert as u8).and_then(|_| input.flush()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn wheel_unwatch(launcher: State<Launcher>) {
     end_watch(&mut launcher.watch.lock().unwrap());
@@ -1008,7 +1033,7 @@ fn main() {
     };
     tauri::Builder::default()
         .manage(launcher)
-        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background, pads, wheel_watch, wheel_unwatch])
+        .invoke_handler(tauri::generate_handler![state, save, play, stop, open, game_picture, game_background, pads, wheel_watch, wheel_unwatch, wheel_push])
         .setup(move |app| {
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title(title)

@@ -89,7 +89,7 @@
               <option value="" data-i18n="wheel_off">None</option>
               <option value="auto" data-i18n="wheel_auto">Automatic (the first one plugged in)</option>
             </select>
-            <small data-i18n="wheel_help">Experimental. The game sees a Logitech G27, whatever the brand: it then has its own wheel page (Options, Controller). Force feedback is not sent to the wheel yet.</small>
+            <small data-i18n="wheel_help">Experimental. The game sees a Logitech G27, whatever the brand: it then has its own wheel page (Options, Controller).</small>
           </label>
           <label class="field">
             <span data-i18n="wheel_pad">The controller, when a wheel is plugged in</span>
@@ -99,6 +99,15 @@
             </select>
             <small data-i18n="wheel_pad_help">The game makes the wheel player 1. In the first case, a second controller is player 2 of the split screen.</small>
           </label>
+        </div>
+        <div class="card" id="wheel-force-card">
+          <div class="field">
+            <span><span data-i18n="wheel_force">Force feedback</span> <em id="wheel-force-text"></em></span>
+            <div class="range"><input type="range" id="wheel-force" min="0" max="100" step="5"></div>
+            <small data-i18n="wheel_force_help">The most the wheel may push, in percent of what it can do. Start low, above all with a direct drive wheel: it can hurt. The game has its own force setting too (Options, Controller). No force in the menus, on pause or when another window is active.</small>
+          </div>
+          <label class="check"><input type="checkbox" id="wheel-invert"> <span data-i18n="wheel_invert">Inverted (the test below pushes to the right)</span></label>
+          <div class="side-buttons"><button class="ghost" id="wheel-push" data-i18n="wheel_push">Test: a short push to the left</button><span class="hint" id="wheel-push-text"></span></div>
         </div>
         <div class="card" id="wheel-card">
           <p class="hint wheel-status" id="wheel-status"></p>

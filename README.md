@@ -64,8 +64,8 @@ multiplayer on a local network.
 
 ### What is still missing
 
-- Steering wheels: experimental (launcher, "Steering wheel" page: choose the pedals and buttons), never tried yet on a
-  real wheel, and no force feedback.
+- Steering wheels: experimental (launcher, "Steering wheel" page: choose the pedals and buttons, set the force feedback),
+  never tried yet on a real wheel. Start with a low force, above all on a direct drive wheel.
 - Controllers: the keyboard is only a fallback when no controller is plugged in
   (arrows, Z / X / A / S, Enter = START; no key mapping, no mouse).
 - Online play: the PSN libraries answer "offline". Playing over the Internet works only through a
