@@ -550,11 +550,52 @@ struct Launcher {
     install: Mutex<Install>,
 }
 
+/// A Windows job: everything the installation starts belongs to it from its creation, so that one call ends it all.
+/// (taskkill /T lists the processes first, then ends them: an RPCS3 created in between stayed.)
+#[cfg(windows)]
+mod job {
+    use std::{ffi::c_void, os::windows::io::AsRawHandle, process::Child, ptr::null};
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateJobObjectW(attributes: *const c_void, name: *const u16) -> *mut c_void;
+        fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+        fn TerminateJobObject(job: *mut c_void, code: u32) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+
+    pub struct Job(*mut c_void);
+    // A kernel handle: any thread may use it.
+    unsafe impl Send for Job {}
+
+    impl Job {
+        /// None: Windows refused (the caller has taskkill left).
+        pub fn of(child: &Child) -> Option<Job> {
+            let handle = unsafe { CreateJobObjectW(null(), null()) };
+            if handle.is_null() {
+                return None;
+            }
+            let job = Job(handle);
+            (unsafe { AssignProcessToJobObject(job.0, child.as_raw_handle() as *mut c_void) } != 0).then_some(job)
+        }
+        pub fn end(&self) -> bool {
+            unsafe { TerminateJobObject(self.0, 1) != 0 }
+        }
+    }
+    impl Drop for Job {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+}
+
 /// The installation of the game: install_game.ps1, beside the launcher (scripts/install_game.ps1 of the repository; a file
 /// of its own, so that anyone can read what it does). It says where it is with "@..." lines.
 #[derive(Default)]
 struct Install {
     child: Option<Child>,
+    #[cfg(windows)]
+    job: Option<job::Job>,
     stopped: bool,
     state: InstallState,
 }
@@ -1066,7 +1107,10 @@ fn install_start(app: tauri::AppHandle, launcher: State<Launcher>, firmware: Str
     }
     let mut child = command.spawn().map_err(|e| format!("powershell.exe : {e}"))?;
     let out = child.stdout.take();
-    *install = Install { child: Some(child), stopped: false, state: InstallState { running: true, ..Default::default() } };
+    // At once: PowerShell is still starting, it has no child yet.
+    #[cfg(windows)]
+    let job = job::Job::of(&child);
+    *install = Install { child: Some(child), #[cfg(windows)] job, stopped: false, state: InstallState { running: true, ..Default::default() } };
     drop(install);
     std::thread::spawn(move || {
         let launcher = app.state::<Launcher>();
@@ -1122,6 +1166,10 @@ fn end_install(launcher: &Launcher) {
     let mut install = launcher.install.lock().unwrap();
     let Some(id) = install.child.as_ref().map(|c| c.id()) else { return };
     install.stopped = true;
+    #[cfg(windows)]
+    if install.job.as_ref().is_some_and(|j| j.end()) {
+        return;
+    }
     drop(install);
     let mut command = Command::new("taskkill.exe");
     command.args(["/T", "/F", "/PID", &id.to_string()]);
