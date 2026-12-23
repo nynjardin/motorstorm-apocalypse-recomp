@@ -27,6 +27,7 @@ the game and the firmware of your own console to use it.
   distant ground, cleaner vehicles with frame generation.
 - **Frame rate**: 30, 60, 144 or unlimited.
 - **The Alt key** no longer freezes the picture when the game runs in a window.
+- **Plugging in or removing a device** can no longer freeze the game while Windows is slow to read the controller (0.8.5).
 
 ## In testing
 
