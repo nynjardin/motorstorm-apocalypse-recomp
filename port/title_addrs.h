@@ -55,6 +55,9 @@
 #define T_RACE_CLOCK        0x01339CD4u         /* disc 0x014FC348: race seconds, float; func_006F404C (disc func_00739540) adds the frame's dt;
                                                    0 in the menus, still while paused (main.cpp frame_limit) */
 
+/* the table of the title's texts (port/pad_glyphs.cpp); set by func_004CCB84 */
+#define T_TEXT_TABLE_PTR    0x012EA998u
+
 /* NetGlobalData */
 #define T_NGD_NETMODE    0xD6Cu                 /* disc 0xC40 : LanOrWan word                     */
 #define T_NGD_GUARD_IDX  0xE78u                 /* disc 0xD48                                     */

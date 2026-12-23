@@ -418,6 +418,7 @@ static void port_pin_apply(int which, unsigned core, unsigned first_free)
  * The 1.06 EBOOT moved all of it (port/title_addrs.h T_SIM_*): until 2026-12-06 this used the disc's
  * addresses there and did nothing (no "sim clock" line in the log), the launcher's 60 FPS option and
  * the LAN races' real-time clock included. In 1.06 the owner comes from the setup's entry hook. */
+void port_pad_glyphs_tick(void);  /* pad_glyphs.cpp: button names in the title's sentences */
 void port_net_tick(void);      /* net_hooks.cpp: LAN mode state kept on every vblank */
 
 static volatile uint32_t g_sim_owner;   /* the clock's owner, as the title's clock setup last saw it */
@@ -434,6 +435,7 @@ int port_hook_002B5EB8(ppu_context* c)
 static void port_sim_clock_tick(void)
 {
     port_net_tick();
+    port_pad_glyphs_tick();
     static int rt = -1, interval = 1, fixes = 0, consts = 0, consts_waits = 0;
     static double dt_max_ms = 66.7;
     if (rt < 0) {

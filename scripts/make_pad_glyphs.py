@@ -42,6 +42,8 @@ GLYPHS = {
     'list_item_small_l1': ('label', 'LB'), 'list_item_small_r1': ('label', 'RB'),
     'button_select': ('label', 'VIEW'), 'button_select_32': ('label', 'VIEW'), 'organiser_select_prompt': ('label', 'VIEW'),
     'button_start': ('label', 'MENU'),
+    # the controller of the "choose a control method" and options screens (value: where its left edge is)
+    'controllerlines': ('pad', 0), 'controllerlines2': ('pad', 164),
 }
 
 
@@ -164,6 +166,31 @@ def label(orig, text):
     return im
 
 
+def pad(orig, dx):
+    # The drawn controller keeps its shape and its lines (the title writes each function at the end of a line): the four
+    # symbols, SELECT, START and the digits of the shoulder buttons are painted over with what an Xbox controller says.
+    k = 4
+    over = Image.new('RGBA', (orig.width * k, orig.height * k), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(over)
+    white = (235, 235, 235, 255)
+
+    def box(x0, y0, x1, y1):
+        return ((x0 + dx) * k, y0 * k, (x1 + dx) * k, y1 * k)
+
+    for x, y, letter, colour in ((428, 143, 'Y', Y), (383, 188, 'X', X), (473, 188, 'B', B), (428, 233, 'A', A)):
+        dr.ellipse(box(x - 16, y - 16, x + 16, y + 16), fill=(38, 38, 38, 255))
+        centred(dr, box(x - 16, y - 16, x + 16, y + 16), letter, fit_font(letter, 24 * k, 19 * k), colour + (255,))
+    for x0, x1, text in ((205, 249, 'VIEW'), (301, 343, 'MENU')):
+        dr.rectangle(box(x0, 162, x1, 177), fill=(2, 2, 2, 255))
+        centred(dr, box(x0, 163, x1, 176), text, fit_font(text, 40 * k, 9 * k), white)
+    for x, y, text in ((129, 24, 'LT'), (122, 58, 'LB'), (418, 24, 'RT'), (425, 58, 'RB')):
+        dr.rounded_rectangle(box(x - 12, y - 8, x + 12, y + 8), 4 * k, fill=(34, 34, 34, 255))
+        centred(dr, box(x - 12, y - 8, x + 12, y + 8), text, fit_font(text, 20 * k, 10 * k), white)
+    im = orig.copy()
+    im.alpha_composite(over.resize(orig.size, Image.LANCZOS))
+    return im
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--archive', default=HDD_USRDIR + 'ms3patchv0106.psarc')
@@ -192,7 +219,7 @@ def main():
                 continue
             orig = decode(w, h, data)
             kind = GLYPHS[key]
-            new = face(w, h, kind[1], kind[2]) if kind[0] == 'face' else disc(orig, kind[1]) if kind[0] == 'disc' else label(orig, kind[1])
+            new = face(w, h, kind[1], kind[2]) if kind[0] == 'face' else disc(orig, kind[1]) if kind[0] == 'disc' else pad(orig, kind[1]) if kind[0] == 'pad' else label(orig, kind[1])
             if new is None:
                 print(f'{key}: no letters found: skipped')
                 continue
