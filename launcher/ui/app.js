@@ -30,6 +30,9 @@ const TEXT = {
     open_folder: "Show in Explorer",
     install_title: "Install the game",
     install_title_again: "Install again, or update",
+    game_old: "Your game is older than the launcher: update it",
+    game_old_tip: (v, mine) => `The game was made with ${v || "a version before 0.8.6"}, this launcher is ${mine}. "Install again" (Files page) brings the fixes made since; your saves and settings stay.`,
+    install_update: "Update the game",
     install_lead: "The launcher builds the game from your own disc and PS3 firmware. Allow about 30 minutes on a fast PC, more on a modest one, plus the downloads.",
     install_firmware: "PS3 firmware (PS3UPDAT.PUP)",
     install_firmware_help: "Free on PlayStation's website.",
@@ -243,6 +246,9 @@ const TEXT = {
     open_folder: "Ouvrir dans l'Explorateur",
     install_title: "Installer le jeu",
     install_title_again: "Réinstaller ou mettre à jour",
+    game_old: "Votre jeu est plus ancien que le lanceur : mettez-le à jour",
+    game_old_tip: (v, mine) => `Le jeu a été fait avec ${v ? "la " + v : "une version d'avant la 0.8.6"}, ce lanceur est en ${mine}. « Réinstaller » (page Fichiers) apporte les corrections faites depuis ; vos sauvegardes et vos réglages restent.`,
+    install_update: "Mettre le jeu à jour",
     install_lead: "Le lanceur fabrique le jeu à partir de votre disque et du firmware PS3. Comptez environ 30 minutes sur un PC rapide, plus sur un PC modeste, sans les téléchargements.",
     install_firmware: "Firmware PS3 (PS3UPDAT.PUP)",
     install_firmware_help: "Gratuit sur le site de PlayStation.",
@@ -559,6 +565,8 @@ function showLanguage() {
   for (const e of document.querySelectorAll("[data-i18n-title]")) e.title = t(e.dataset.i18nTitle);
   for (const e of document.querySelectorAll("[data-i18n-placeholder]")) e.placeholder = t(e.dataset.i18nPlaceholder);
   $("lang").value = lang();
+  showUpdate();
+  showGameOld();
 }
 
 function message(text, error = false) {
@@ -615,6 +623,7 @@ let install = { running: false, step: 0, error: "", done: false };
 
 // The work folder may be deleted once the game runs, unless the game's folder is it, or is inside it.
 let gameFolder = "";
+let gameOld = false, gameVersion = "";
 function showWorkCaution() {
   const plain = (p) => {
     const parts = [];
@@ -635,7 +644,7 @@ function showInstall() {
   $("install-progress").hidden = !busy;
   $("install-stop").hidden = !busy;
   $("install-start").hidden = busy;
-  $("install-start").textContent = t(install.error ? "install_resume" : "install_start");
+  $("install-start").textContent = t(install.error ? "install_resume" : gameOld && playable ? "install_update" : "install_start");
   if (busy) {
     $("install-step").textContent = t("install_step", install.step, install.count, t("install_steps")[install.key] || "", install.percent);
     $("install-bar").value = install.percent;
@@ -1167,6 +1176,9 @@ async function refresh() {
   showLanguage();
   $("launcher-version").textContent = s.launcher_version;
   showUpdate();
+  gameOld = s.game_old;
+  gameVersion = s.game_version;
+  showGameOld();
   $("folder").textContent = s.folder;
   gameFolder = s.folder;
   showWorkCaution();
@@ -1299,6 +1311,16 @@ listen("partie", async (event) => {
 // of it. Asked once, the notice opens the release's page (command "open", "maj"). No network, no answer: no notice.
 const LATEST_RELEASE = "https://api.github.com/repos/nynjardin/motorstorm-apocalypse-recomp/releases/latest";
 let latest = "";
+// The game in the folder was made by an older version than this launcher (state: game_old): a new Launcher.exe alone does not
+// bring the game's own fixes, only "Install again" does.
+function showGameOld() {
+  const show = gameOld && playable;
+  $("game-alert").hidden = !show;
+  if (show) {
+    $("game-alert").textContent = t("game_old");
+    $("game-alert").title = t("game_old_tip", gameVersion, $("launcher-version").textContent);
+  }
+}
 function newer(a, b) {       // "0.10.0" over "0.9.3"
   const x = a.split(".").map(Number), y = b.split(".").map(Number);
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);

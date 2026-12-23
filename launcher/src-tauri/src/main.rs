@@ -58,6 +58,11 @@ fn move_user_files(folder: &Path) {
     let _ = std::fs::remove_dir(&old_save); // only when empty
 }
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The last version that changed the GAME (its exe or what recomp holds). A release that only changes the launcher
+/// leaves it as it is: nobody is asked to build the game again for nothing.
+const GAME_SINCE: &str = "0.8.6";
+/// The version the game in the folder was made from (scripts/deploy_game.ps1 writes it; absent before 0.8.6).
+const GAME_VERSION_FILE: &str = "game_version.txt";
 /// Where a newer version shows (the page compares VERSION with the latest published release, ui/app.js):
 /// what "open" shows for "maj". Nothing is downloaded.
 const UPDATE_PAGE: &str = "https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases/latest";
@@ -628,6 +633,9 @@ struct Check {
 struct LauncherState {
     folder: String,
     launcher_version: String,
+    /// The version the game was made from ("" = before 0.8.6), and whether a newer one changed the game since.
+    game_version: String,
+    game_old: bool,
     /// The size of the screen the launcher is on, "<w>x<h>" in real pixels ("" when unknown): offered
     /// in the list of picture resolutions.
     screen: String,
@@ -787,6 +795,16 @@ fn checks(folder: &Path, fr: bool) -> Vec<Check> {
     list
 }
 
+fn version_numbers(v: &str) -> Vec<u32> {
+    v.split('.').map(|n| n.parse().unwrap_or(0)).collect()
+}
+fn game_version(folder: &Path) -> String {
+    let text = std::fs::read_to_string(folder.join(DATA).join(GAME_VERSION_FILE)).unwrap_or_default();
+    let v = text.trim_start_matches('\u{feff}').trim();
+    let plain = v.split('.').count() == 3 && v.split('.').all(|n| n.parse::<u32>().is_ok());
+    if plain { v.to_string() } else { String::new() }
+}
+
 #[tauri::command]
 fn state(window: tauri::WebviewWindow, launcher: State<Launcher>) -> LauncherState {
     let screen = window
@@ -799,7 +817,10 @@ fn state(window: tauri::WebviewWindow, launcher: State<Launcher>) -> LauncherSta
     let checks = checks(&launcher.folder, launcher.settings.lock().unwrap().fr());
     let mut running: Vec<u32> = launcher.games.lock().unwrap().keys().copied().collect();
     running.sort();
+    let game_version = game_version(&launcher.folder);
     LauncherState {
+        game_old: launcher.folder.join(GAME_EXE).exists() && version_numbers(&game_version) < version_numbers(GAME_SINCE),
+        game_version,
         playable: checks.iter().all(|c| c.ok || !c.needed),
         checks,
         folder: launcher.folder.display().to_string(),

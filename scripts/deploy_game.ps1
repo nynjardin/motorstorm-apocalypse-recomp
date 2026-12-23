@@ -191,6 +191,10 @@ $readme = @(
     'Tout est en chemins relatifs : le dossier du jeu peut etre deplace ou copie tel quel sur un autre PC.',
     'A ne pas diffuser : MotorStormApocalypse.exe (le code du jeu recompile), EBOOT.elf, dev_flash, libsre_image.bin.'
 )
+# What the launcher compares with its own version ("your game is older than the launcher").
+$version = (Get-Content -LiteralPath (Join-Path $repo 'launcher\src-tauri\tauri.conf.json') -Raw | ConvertFrom-Json).version
+Set-Content -LiteralPath (Join-Path $data 'game_version.txt') -Value $version -Encoding ASCII
+Write-Host "  recomp\game_version.txt ($version)"
 # English first, then French, in one file (LISEZ-MOI.txt was its name before 2026-11-25).
 Set-Content -LiteralPath (Join-Path $data 'README.txt') -Value $readme -Encoding ASCII
 Write-Host '  recomp\README.txt'
