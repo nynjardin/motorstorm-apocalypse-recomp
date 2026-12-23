@@ -18,13 +18,15 @@ the game and the firmware of your own console to use it.
 - **The launcher installs the game** (0.8.0 and later): choose your PS3 firmware, press **Install**,
   and it builds the game from your own disc. Use
   [the latest release](https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases/latest):
-  0.8.0 to 0.8.2 stopped on a download error, fixed in 0.8.3.
+  0.8.0 to 0.8.2 stopped on a download error, fixed in 0.8.3. From 0.8.4 it warns you when the work
+  folder holds the game: that one must not be deleted afterwards.
 - **Steering wheels with force feedback**, whatever the brand: in testing, see below.
 - **Split screen**: the second player can join, and the views use the whole width of a wide screen.
 - **PlayStation, Switch and DirectInput controllers**, without DS4Windows or Steam Input.
 - **Picture**: AMD FSR 3.1 temporal anti-aliasing, SMAA, the game's own motion blur, sharp grass and
   distant ground, cleaner vehicles with frame generation.
 - **Frame rate**: 30, 60, 144 or unlimited.
+- **The Alt key** no longer freezes the picture when the game runs in a window.
 
 ## In testing
 

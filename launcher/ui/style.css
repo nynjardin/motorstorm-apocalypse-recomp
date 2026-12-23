@@ -162,6 +162,7 @@ h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: 1px; text-transform: upp
 .hint { margin: 10px 0 0; }
 #install-form { margin-top: 14px; }
 #install-form .check { margin-top: 14px; }
+#install-form .caution { color: var(--warn); font-weight: 600; }
 .pick { display: flex; gap: 6px; }
 .pick input { flex: 1; min-width: 0; }
 #install-card .side-buttons { margin-top: 14px; }

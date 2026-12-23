@@ -37,6 +37,7 @@ const TEXT = {
     install_choose: "Choose…",
     install_work: "Work folder",
     install_work_help: "Tools, sources and build: about 5 GB. Short, without spaces or accents. Left empty: MotorStormBuild, at the root of this drive. It can be deleted afterwards.",
+    install_work_caution: "The game is in this folder: do NOT delete it afterwards. An empty folder is safer.",
     install_tools: "Install Microsoft's C++ build tools if they are missing (3 to 6 GB on the Windows drive; Windows asks for permission)",
     install_start: "Install",
     install_resume: "Try again",
@@ -249,6 +250,7 @@ const TEXT = {
     install_choose: "Choisir…",
     install_work: "Dossier de travail",
     install_work_help: "Outils, sources et compilation : environ 5 Go. Court, sans espace ni accent. Vide : MotorStormBuild, à la racine de ce disque. Il peut être supprimé ensuite.",
+    install_work_caution: "Le jeu est dans ce dossier : ne le supprimez PAS ensuite. Un dossier vide est plus sûr.",
     install_tools: "Installer les outils C++ de Microsoft s'ils manquent (3 à 6 Go sur le disque de Windows ; Windows demande l'autorisation)",
     install_start: "Installer",
     install_resume: "Réessayer",
@@ -611,6 +613,21 @@ function showChecks() {
 
 let install = { running: false, step: 0, error: "", done: false };
 
+// The work folder may be deleted once the game runs, unless the game's folder is it, or is inside it.
+let gameFolder = "";
+function showWorkCaution() {
+  const plain = (p) => {
+    const parts = [];
+    for (const x of p.trim().toLowerCase().split(/[\\/]+/)) {
+      if (x === "..") { if (parts.length > 1) parts.pop(); } else if (x && x !== ".") parts.push(x.replace(/[. ]+$/, ""));
+    }
+    return parts.join("\\") + "\\";
+  };
+  const work = $("install-work").value;
+  $("install-work-caution").hidden = !(work.trim() && gameFolder && plain(gameFolder).startsWith(plain(work)));
+}
+$("install-work").addEventListener("input", showWorkCaution);
+
 function showInstall() {
   const busy = install.running;
   $("install-card").querySelector("h2").textContent = t(playable ? "install_title_again" : "install_title");
@@ -654,6 +671,7 @@ for (const what of ["firmware", "work"])
     e.preventDefault();
     const path = await invoke("install_pick", { what: what === "work" ? "folder" : what });
     if (path) $(`install-${what}`).value = path;
+    showWorkCaution();
   });
 try {
   const kept = JSON.parse(localStorage.getItem("install") || "{}");
@@ -1150,6 +1168,8 @@ async function refresh() {
   $("launcher-version").textContent = s.launcher_version;
   showUpdate();
   $("folder").textContent = s.folder;
+  gameFolder = s.folder;
+  showWorkCaution();
   showChecks();
   showSettings();
   showAddresses(s.addresses, s.default_ip);
