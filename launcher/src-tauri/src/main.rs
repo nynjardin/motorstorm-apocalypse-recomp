@@ -114,6 +114,8 @@ struct Settings {
     framegen: String,
     /// The game's motion blur (PORT_MOTION_BLUR): "" = on, as on the console; "off".
     motion_blur: String,
+    /// HDR picture (PORT_HDR): "" = off, else the brightness of white in nits ("100" to "300").
+    hdr: String,
     sharpen: String,
     /// The game's movies (logos, intro, Festival): false = PORT_PLAY_VIDEOS=0, a short clip instead.
     movies: bool,
@@ -182,6 +184,7 @@ impl Default for Settings {
             ssaa: String::new(),
             framegen: String::new(),
             motion_blur: String::new(),
+            hdr: String::new(),
             sharpen: String::new(),
             movies: true,
             glyphs: String::new(),
@@ -369,6 +372,7 @@ impl Settings {
             || !["", "fxaa", "smaa", "fsr"].contains(&self.aa.as_str())
             || !["", "on"].contains(&self.framegen.as_str())
             || !["", "off"].contains(&self.motion_blur.as_str())
+            || !["", "100", "150", "200", "250", "300"].contains(&self.hdr.as_str())
             || !["", "0.5", "0.67", "0.75", "1.5", "2"].contains(&self.ssaa.as_str())
             || !["", "off", "low", "medium", "high"].contains(&self.sharpen.as_str())
             || !["", "tl", "tr"].contains(&self.fps_counter.as_str())
@@ -454,6 +458,9 @@ impl Settings {
         }
         if !self.motion_blur.is_empty() {
             set("PORT_MOTION_BLUR", &self.motion_blur);
+        }
+        if !self.hdr.is_empty() {
+            set("PORT_HDR", &self.hdr);
         }
         if !self.ssaa.is_empty() {
             set("PORT_SSAA", &self.ssaa);

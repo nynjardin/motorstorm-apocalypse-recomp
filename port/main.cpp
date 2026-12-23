@@ -741,6 +741,20 @@ static DWORD WINAPI frame_clock(LPVOID)
      * the console). Also changed while the game runs, from the PC GRAPHICS screen (game_options.cpp). */
     if (const char* e = getenv("PORT_MOTION_BLUR"); e && (!strcmp(e, "0") || !_stricmp(e, "off")) && !getenv("RSX_MOTION_BLUR"))
         _putenv_s("RSX_MOTION_BLUR", "0");
+    /* PORT_HDR=on|<nits>: a real HDR picture (toolkit patch #166) on a screen that Windows shows in HDR; else
+     * nothing changes. The title computes more light than its 8-bit scene can hold: these buffers of the 1.06 build
+     * (scene, blurred scene, finished picture, its half-size copy) keep it. <nits> = the brightness of the title's
+     * white and of the interface (on = 200); what is brighter goes up to what the screen announces (RSX_HDR_PEAK). */
+    if (const char* e = getenv("PORT_HDR"); e && *e && strcmp(e, "0") && _stricmp(e, "off") && !getenv("RSX_HDR")) {
+        const int nits = atoi(e);
+        _putenv_s("RSX_HDR", "1");
+        if (nits >= 80 && nits <= 1000 && !getenv("RSX_HDR_PAPER")) {
+            char v[16];
+            snprintf(v, sizeof v, "%d", nits);
+            _putenv_s("RSX_HDR_PAPER", v);
+        }
+    }
+    if (!getenv("RSX_HDR_RTS")) _putenv_s("RSX_HDR_RTS", "011F0000,01740000,02C80000,031D0000");
     /* PORT_FRAMEGEN=on|1: AMD FSR frame generation (toolkit patch #127): one frame made between two of the
      * title's, from depth and camera motion; the vehicles (stencil 0 in the scene) get no motion. Read at the
      * start only (the swap chain is AMD's). Needs amd_fidelityfx_loader_dx12.dll and

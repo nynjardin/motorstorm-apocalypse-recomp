@@ -173,6 +173,14 @@ const TEXT = {
     aa_fxaa: "FXAA (smooths the edges)",
     aa_smaa: "SMAA (sharper edges, textures untouched)",
     aa_fsr: "AMD FSR (temporal: the smoothest, also fences and foliage)",
+    hdr: "HDR",
+    hdr_off: "Off",
+    hdr_100: "On, white at 100 nits (dark room)",
+    hdr_150: "On, white at 150 nits",
+    hdr_200: "On, white at 200 nits (usual)",
+    hdr_250: "On, white at 250 nits",
+    hdr_300: "On, white at 300 nits (bright room)",
+    hdr_help: "Real HDR on a screen that Windows shows in HDR (turn it on in the Windows display settings, or Windows key + Alt + B, before starting the game); otherwise the picture stays standard. The sun, the sky, the reflections keep the light the console had to cut. Choose the brightness of white that suits your screen and your room: 200 is a good start. The first start with HDR prepares the graphics again (a few minutes).",
     mblur: "Motion blur",
     mblur_on: "On (as on the console)",
     mblur_off: "Off",
@@ -389,6 +397,14 @@ const TEXT = {
     aa_fxaa: "FXAA (adoucit les contours)",
     aa_smaa: "SMAA (contours plus nets, textures intactes)",
     aa_fsr: "AMD FSR (temporel : le plus lisse, grillages et feuillages compris)",
+    hdr: "HDR",
+    hdr_off: "Non",
+    hdr_100: "Oui, blanc à 100 nits (pièce sombre)",
+    hdr_150: "Oui, blanc à 150 nits",
+    hdr_200: "Oui, blanc à 200 nits (habituel)",
+    hdr_250: "Oui, blanc à 250 nits",
+    hdr_300: "Oui, blanc à 300 nits (pièce claire)",
+    hdr_help: "Vrai HDR sur un écran que Windows affiche en HDR (à activer dans les paramètres d’affichage de Windows, ou touche Windows + Alt + B, avant de lancer le jeu) ; sinon l’image reste standard. Le soleil, le ciel, les reflets gardent la lumière que la console devait couper. Choisissez la luminosité du blanc qui convient à votre écran et à votre pièce : 200 est un bon départ. Le premier lancement avec le HDR prépare à nouveau les graphismes (quelques minutes).",
     mblur: "Flou de mouvement",
     mblur_on: "Oui (comme sur la console)",
     mblur_off: "Non",
@@ -871,6 +887,7 @@ function showSettings() {
   $("aa").value = settings.aa || "";
   $("framegen").value = settings.framegen || "";
   $("mblur").value = settings.motion_blur || "";
+  $("hdr").value = settings.hdr || "";
   $("ssaa").value = settings.ssaa || "";
   $("sharpen").value = settings.sharpen || "";
   $("movies").checked = settings.movies !== false;
@@ -1206,6 +1223,7 @@ function readPage() {
   settings.aa = $("aa").value;
   settings.framegen = $("framegen").value;
   settings.motion_blur = $("mblur").value;
+  settings.hdr = $("hdr").value;
   settings.ssaa = $("ssaa").value;
   settings.sharpen = $("sharpen").value;
   settings.movies = $("movies").checked;
@@ -1260,7 +1278,7 @@ async function play(instance) {
 
 for (const id of ["pseudo", "peers", "extra"]) $(id).addEventListener("input", saveSoon);
 $("fps").addEventListener("input", showFpsHelp);
-for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "mblur", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad", "wheel", "wheel-pad", "wheel-force", "wheel-invert"])
+for (const id of ["game-lang", "lan", "net-ip", "window", "res", "fps", "quality", "aniso", "aa", "mblur", "hdr", "framegen", "ssaa", "sharpen", "movies", "glyphs", "fps-counter", "pad", "wheel", "wheel-pad", "wheel-force", "wheel-invert"])
   $(id).addEventListener("change", saveNow);
 $("wheel").addEventListener("change", () => { if (learn) endLearn(); else showWheel(); readPads(true); });
 $("wheel-force").addEventListener("input", () => { $("wheel-force-text").textContent = forceText(Number($("wheel-force").value)); });

@@ -205,6 +205,18 @@
             <small data-i18n="mblur_help">The game’s own motion blur: at speed the edges of the picture and the scenery close to the camera are blurred along the movement; the vehicles stay sharp. Also changed during the game (Options, PC Graphics).</small>
           </label>
           <label class="field">
+            <span data-i18n="hdr">HDR</span>
+            <select id="hdr">
+              <option value="" data-i18n="hdr_off">Off</option>
+              <option value="100" data-i18n="hdr_100">On, white at 100 nits (dark room)</option>
+              <option value="150" data-i18n="hdr_150">On, white at 150 nits</option>
+              <option value="200" data-i18n="hdr_200">On, white at 200 nits (usual)</option>
+              <option value="250" data-i18n="hdr_250">On, white at 250 nits</option>
+              <option value="300" data-i18n="hdr_300">On, white at 300 nits (bright room)</option>
+            </select>
+            <small data-i18n="hdr_help">Real HDR on a screen that Windows shows in HDR (turn it on in the Windows display settings, or Windows key + Alt + B, before starting the game); otherwise the picture stays standard. The sun, the sky, the reflections keep the light the console had to cut. Choose the brightness of white that suits your screen and your room: 200 is a good start. The first start with HDR prepares the graphics again (a few minutes).</small>
+          </label>
+          <label class="field">
             <span data-i18n="framegen">Frame generation</span>
             <select id="framegen">
               <option value="" data-i18n="framegen_off">Off</option>
