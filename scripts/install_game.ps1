@@ -2,15 +2,20 @@
 # "Install the game" page runs this file, which sits beside Launcher.exe; it works alone too:
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\install_game.ps1 -GameDir <folder that holds PS3_GAME>
-#       [-Firmware <PS3UPDAT.PUP>] [-WorkDir <folder>] [-Source <zip or URL of this repository>] [-InstallTools] [-CheckOnly]
+#       [-Firmware <PS3UPDAT.PUP>] [-UpdateDir <folder>] [-DownloadUpdate] [-WorkDir <folder>]
+#       [-Source <zip or URL of this repository>] [-InstallTools] [-CheckOnly]
 #
+#   -UpdateDir     a folder that holds the game's six update packages (1.01 to 1.06), for a copy of the disc without
+#                  PS3_GAME\INSDIR (DATA000.PKG to DATA005.PKG). They are known by what they hold: their names do not matter.
+#   -DownloadUpdate  the packages found neither in INSDIR nor in -UpdateDir come from PlayStation's update server, as on a PS3.
 #   -WorkDir       where the tools, the sources and the build go (default: MotorStormBuild at the root of the game's drive).
 #                  Short, without spaces or accents. It can be deleted once the game runs; kept, an update is faster.
 #   -InstallTools  Microsoft's C++ build tools may be installed when they are missing (Windows asks for permission).
 #   -CheckOnly     only says whether the installation can start.
 #
 # What it downloads, each at a fixed version and checked: Python (nuget.org), 7-Zip's 7zr.exe, RPCS3, SDL 2, FFmpeg, AMD's
-# FidelityFX DLLs, ps3recomp, this repository; and Microsoft's build tools (Microsoft's signature is checked).
+# FidelityFX DLLs, Intel's XeSS Frame Generation DLLs, ps3recomp, this repository; the game's update with -DownloadUpdate;
+# and Microsoft's build tools (Microsoft's signature is checked).
 # RPCS3 installs the firmware and the game's 1.06 update in its own folder under -WorkDir, and decrypts two files there.
 # The disc's files are never changed. Nothing made here may be given to others: it is the game's and the firmware's code.
 #
@@ -20,6 +25,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$GameDir,
     [string]$Firmware = '',
+    [string]$UpdateDir = '',
+    [switch]$DownloadUpdate,
     [string]$WorkDir = '',
     [string]$Version = 'main',
     [string]$Source = '',
@@ -55,6 +62,22 @@ $Ffx = @{
     'amd_fidelityfx_upscaler_dx12.dll' = 'aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace'
 }
 $FfxUrl = 'https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/Kits/FidelityFX/signedbin/'
+$Xess = @{
+    'libxess_fg.dll' = 'ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27'
+    'libxell.dll' = 'd2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7'
+}
+$XessUrl = 'https://raw.githubusercontent.com/intel/xess/v3.0.2/bin/'
+# The update packages 1.01 to 1.06: size, name on PlayStation's server and SHA-256 there. The disc's own (INSDIR) have the
+# same sizes but are encrypted differently: a package is recognised by its header, its size and the SHA-1 it ends with.
+$PackUrl = 'http://b0.ww.np.dl.playstation.net/tppkg/np/BCES00484/BCES00484_T7/47d0f0ea0691583c/EP9000-BCES00484_00-MS3APOCALYPSE000-'
+$Packs = @(
+    @(210567728, 'A0101-V0101-PE.pkg', 'af51f1ccb096c69a4d70689cf09ec3aa3f2f3eede5efd67de25681652bde3dba'),
+    @(134978992, 'A0102-V0100-PE.pkg', '611167e2535950ff0516686fe8329bf83fa3d6300b968586f87580d9bd4539e3'),
+    @(12506544, 'A0103-V0100-PE.pkg', '4c4497049014c484139f66311ce5f3ea81af7f02c4786792bad1f1c71463afa7'),
+    @(246484704, 'A0104-V0100-PE.pkg', '83ac5c97ad51fa14941fa21594eea09b568033635c0759fdeaea87e3c9c2e045'),
+    @(44228672, 'A0105-V0100-PE.pkg', 'cba31491a9c6288df3adc6e0affc7532e4c64a66795ea1e5b92dfefda4dbba5f'),
+    @(35984688, 'A0106-V0100-PE.pkg', '77089175519547e37e31345a7e0267479d560bd8171d1032f40c7c72526ae43a')
+)
 $EbootSha1 = '2904f10d9b0a721a39c425338fedc0e4cb96cc42'    # the 1.06 EBOOT.elf (prepare_106.py)
 $UpdateSizes = 187306383, 124802843, 2334454, 236276968, 33812240, 25566221     # ms3patchv0101..0106.psarc
 $Steps = 'check', 'download', 'tools', 'rpcs3', 'translate', 'build', 'finish'
@@ -114,6 +137,37 @@ function Update-Ok([string]$dir) {
     $true
 }
 
+function Find-Packs([string[]]$dirs) {                      # -> six paths, '' = not found; the first folder that has one wins
+    $found = @('') * 6
+    foreach ($d in $dirs) {
+        if (-not $d -or -not (Test-Path -LiteralPath $d -PathType Container)) { continue }
+        foreach ($f in Get-ChildItem -LiteralPath $d -File | Where-Object { $_.Extension -eq '.pkg' }) {
+            $n = 0..5 | Where-Object { $Packs[$_][0] -eq $f.Length }
+            if ($null -eq $n -or $found[$n]) { continue }
+            $s = [IO.File]::OpenRead($f.FullName)
+            try { $b = New-Object byte[] 96; [void]$s.Read($b, 0, 96) } finally { $s.Close() }
+            $h = [Text.Encoding]::ASCII.GetString($b)
+            if ($b[0] -eq 0x7F -and $h.Substring(1, 3) -eq 'PKG' -and $h.Substring(48, 16) -eq 'EP9000-BCES00484') { $found[$n] = $f.FullName }
+        }
+    }
+    , $found
+}
+function Pack-Whole([string]$p) {                           # a package ends with the SHA-1 of what precedes, then 12 zeros
+    $sha = [Security.Cryptography.SHA1]::Create()
+    $s = [IO.File]::OpenRead($p)
+    try {
+        $left = $s.Length - 32; $b = New-Object byte[] 4194304
+        while ($left -gt 0) {
+            $n = $s.Read($b, 0, [int][Math]::Min($b.Length, $left))
+            if ($n -le 0) { return $false }
+            [void]$sha.TransformBlock($b, 0, $n, $null, 0); $left -= $n
+        }
+        [void]$sha.TransformFinalBlock($b, 0, 0)
+        $end = New-Object byte[] 20; [void]$s.Read($end, 0, 20)
+        [BitConverter]::ToString($sha.Hash) -eq [BitConverter]::ToString($end)
+    } finally { $s.Close(); $sha.Dispose() }
+}
+
 function Install {
     # ---- 1. can it work?
     $game = [IO.Path]::GetFullPath($GameDir).TrimEnd('\')
@@ -127,8 +181,14 @@ function Install {
     $update = "$rpcs3\dev_hdd0\game\BCES00484\USRDIR"
     $flash = "$rpcs3\dev_flash"
     $flashOk = { (Test-Path -LiteralPath "$flash\sys\external\flashMP3.pic") -and (Test-Path -LiteralPath "$flash\sys\external\libsre.sprx") }
-    if (-not (Update-Ok $update)) {
-        foreach ($n in 0..5) { if (-not (Test-Path -LiteralPath "$game\PS3_GAME\INSDIR\DATA00$n.PKG")) { Fail 'noupdate' "$game\PS3_GAME\INSDIR\DATA00$n.PKG" } }
+    # The update: the disc's own packages, else a folder of six put together under these names in the work folder.
+    $packDir = "$game\PS3_GAME\INSDIR"
+    $packs6 = $null
+    if (-not (Update-Ok $update) -and @(0..5 | Where-Object { -not (Test-Path -LiteralPath "$packDir\DATA00$_.PKG") }).Count) {
+        $packDir = "$work\downloads\update"
+        $packs6 = Find-Packs @("$game\PS3_GAME\INSDIR", $UpdateDir, $packDir, $game)
+        $missing = @(0..5 | Where-Object { -not $packs6[$_] })
+        if ($missing.Count -and -not $DownloadUpdate) { Fail 'noupdate' (($missing | ForEach-Object { "1.0$($_ + 1)" }) -join ', ') }
     }
     if (-not (& $flashOk)) {
         if (-not $Firmware) { foreach ($p in "$game\PS3_UPDATE\PS3UPDAT.PUP", "$game\PS3UPDAT.PUP") { if (Test-Path -LiteralPath $p) { $script:Firmware = $p; break } } }
@@ -139,6 +199,7 @@ function Install {
     $ram = [Math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB)
     if ($ram -lt 7) { Fail 'memory' "$ram GB" }
     $need = if (Test-Path -LiteralPath "$work\install.log") { 3 } else { 8 }
+    if ($packs6) { $need++ }
     if ((Free-GB $work) -lt $need) { Fail 'disk' "$([IO.Path]::GetPathRoot($work)) $(Free-GB $work) GB / $need GB" }
     if ([IO.Path]::GetPathRoot($game) -ne [IO.Path]::GetPathRoot($work) -and (Free-GB $game) -lt 2) { Fail 'disk' "$([IO.Path]::GetPathRoot($game)) $(Free-GB $game) GB / 2 GB" }
     if ($CheckOnly) { return }
@@ -158,7 +219,23 @@ function Install {
     }
     New-Item -ItemType Directory -Force "$work\tools\ffx" | Out-Null
     foreach ($f in $Ffx.Keys) { Get-Checked ($FfxUrl + $f) $Ffx[$f] "$work\tools\ffx\$f" }
-    Progress 65
+    New-Item -ItemType Directory -Force "$work\tools\xess" | Out-Null
+    foreach ($f in $Xess.Keys) { Get-Checked ($XessUrl + $f) $Xess[$f] "$work\tools\xess\$f" }
+    Progress 60
+    if ($packs6) {
+        New-Item -ItemType Directory -Force $packDir | Out-Null
+        foreach ($n in 0..5) {
+            $to = "$packDir\DATA00$n.PKG"
+            $from = $packs6[$n]
+            if ($from -and $from -ne $to) { Log "update 1.0$($n + 1): $from"; Copy-Item -LiteralPath $from $to -Force }
+            if (-not $from -or -not (Pack-Whole $to)) {
+                if (-not $DownloadUpdate) { Remove-Item -LiteralPath $to -Force; Fail 'badupdate' $from }
+                Get-Checked ($PackUrl + $Packs[$n][1]) $Packs[$n][2] $to
+            }
+            Progress (61 + 2 * $n)
+        }
+    }
+    Progress 72
     if (-not (Test-Path "$work\tools\python\tools\python.exe")) { Expand "$dl\python.zip" "$work\tools\python" }
     if (-not (Test-Path "$work\tools\sdl2_src\CMakeLists.txt")) { Expand "$dl\sdl2.zip" "$work\tools\sdl2_src" }
     if (-not (Test-Path "$work\tools\ffmpeg\bin")) { Expand "$dl\ffmpeg.zip" "$work\tools\ffmpeg" }
@@ -201,6 +278,7 @@ function Install {
     $env:PORT_SDL2_DIR = "$work\tools\sdl2"
     $env:PORT_FFMPEG_DIR = "$work\tools\ffmpeg"
     $env:PORT_FFX_BIN = "$work\tools\ffx"
+    $env:PORT_XESS_BIN = "$work\tools\xess"
     foreach ($v in 'PORT_DISC', 'PORT_BUILD_DIR', 'PORT_RECOMP_DIR', 'PORT_PGO_PROFILE', 'PYTHONHOME', 'PYTHONPATH') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
     $env:PYTHONUNBUFFERED = '1'
     $env:PORT_NO_WARNINGS = '1'
@@ -222,7 +300,7 @@ function Install {
     Step 'rpcs3'
     if (-not (& $flashOk)) { Rpcs3 @('--headless', '--installfw', $Firmware); if (-not (& $flashOk)) { Fail 'firmwareinstall' $Firmware } }
     Progress 40
-    if (-not (Update-Ok $update)) { Rpcs3 @('--headless', '--installpkg', "$game\PS3_GAME\INSDIR"); if (-not (Update-Ok $update)) { Fail 'updateinstall' } }
+    if (-not (Update-Ok $update)) { Rpcs3 @('--headless', '--installpkg', $packDir); if (-not (Update-Ok $update)) { Fail 'updateinstall' } }
     Progress 80
     $elf = "$repo\game\BCES00484_106\EBOOT.elf"
     $prx = "$repo\game\firmware\libsre.prx"

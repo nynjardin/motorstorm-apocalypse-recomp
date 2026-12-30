@@ -25,6 +25,10 @@ the game and the firmware of your own console to use it.
 - **PlayStation, Switch and DirectInput controllers**, without DS4Windows or Steam Input.
 - **Picture**: AMD FSR 3.1 temporal anti-aliasing, SMAA, the game's own motion blur, sharp grass and
   distant ground, cleaner vehicles with frame generation.
+- **Intel XeSS frame generation**, beside AMD's, on most graphics cards (not only Intel's): try it if AMD's leaves trails
+  or shaking around the vehicles.
+- **A copy of the disc without `PS3_GAME\INSDIR`** can be installed: the launcher takes the game's official update packages from a
+  folder, whatever their names, or downloads them from PlayStation's update server.
 - **Frame rate**: 30, 60, 144 or unlimited.
 - **The Alt key** no longer freezes the picture when the game runs in a window.
 - **Plugging in or removing a device** can no longer freeze the game while Windows is slow to read the controller (0.8.5).
@@ -87,8 +91,9 @@ multiplayer on a local network.
   drawn farther, grass, smoke and dust at full resolution, the game's own motion blur, and an
   "Everything at maximum" distance profile that draws much farther than the console.
 - **Anti-aliasing and AMD FidelityFX**: FXAA, SMAA 1x, AMD FSR 3.1 temporal anti-aliasing,
-  supersampling, AMD FSR 1.0 render scale with sharpening, and AMD FSR frame generation (one frame
-  made between two of the game's; vehicles take their motion from the game's own velocity buffer).
+  supersampling, AMD FSR 1.0 render scale with sharpening.
+- **Frame generation**: AMD FSR, or Intel XeSS (one frame made between two of the game's; vehicles take their motion from the
+  game's own velocity buffer). Intel's works on other makers' cards too: GeForce GTX 10 series, Radeon RX 5000 series and later.
 - **A PC GRAPHICS screen in the game's own Options menu** (resolution, display, anti-aliasing,
   filtering, distance quality, motion blur, frame generation, FPS counter, button pictograms
   AUTO / PlayStation / Xbox), most settings applied at once; a QUIT entry in the main menu. The same
@@ -137,11 +142,12 @@ builds it on your PC, from your own disc and PS3 firmware: see the first part of
 - Windows 10 or 11, 64-bit, a Direct3D 12 graphics card, a CPU with AVX2 and FMA.
 - Visual Studio with clang-cl, CMake, Ninja, Python 3; Rust and WebView2 for the launcher.
 - The game disc (BCES00484, v02.00), copied to the PC, and its 1.06 update: the six packages
-  `DATA000-005.PKG` of the disc's `INSDIR`.
+  `DATA000-005.PKG` of the disc's `INSDIR`, or the same six packages, 1.01 to 1.06, from PlayStation's update server.
 - [RPCS3](https://rpcs3.net/) to install the update and decrypt `EBOOT.BIN`, and the PS3 firmware
   (`libsre.prx`, `dev_flash`).
 - Optional: an LGPL "shared" build of FFmpeg 8 (movies) and the signed DLLs of the AMD FidelityFX
-  SDK 2.4.0 (frame generation, FSR anti-aliasing); see [toolkit/NOTICE.md](toolkit/NOTICE.md).
+  SDK 2.4.0 (frame generation, FSR anti-aliasing) and of the Intel XeSS SDK 3.0.2 (its frame generation);
+  see [toolkit/NOTICE.md](toolkit/NOTICE.md).
 - Optional: the sources of [SDL 2](https://github.com/libsdl-org/SDL/releases) (2.32.10), for the
   controllers that are not Xbox-type; without it the exe reads XInput controllers only.
 
@@ -221,6 +227,7 @@ conversion can only start from the originals.
   (MIT): another port of the same game, where the local-register lifter comes from.
 - [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK): FSR 1.0, FSR 3.1
   anti-aliasing and frame generation.
+- [Intel XeSS](https://github.com/intel/xess): XeSS Frame Generation and Xe Low Latency.
 - [SDL 2](https://github.com/libsdl-org/SDL) (zlib): the controllers that are not Xbox-type.
 - [RPCS3](https://rpcs3.net/): decryption and behaviour reference.
 

@@ -3,7 +3,8 @@
 ## The easy way: the launcher does it
 
 1. Copy your disc (BCES00484) to the PC, whole: the folder with `PS3_GAME` in it, `PS3_GAME\INSDIR` included (the 1.06
-   update is there).
+   update is there). If your copy has no `INSDIR`, the launcher offers two ways: choose the folder that holds the six official update
+   packages (1.01 to 1.06, whatever their names), or let it download them from PlayStation's update server (685 MB).
 2. Download the [PS3 firmware](https://www.playstation.com/en-us/support/hardware/ps3/system-software/) (`PS3UPDAT.PUP`).
 3. Extract the two files of the [latest release](https://github.com/nynjardin/motorstorm-apocalypse-recomp/releases/latest)'s
    zip, `Launcher.exe` and `install_game.ps1`, into the game's folder, beside `PS3_GAME`. Start the launcher, and in **Files**
@@ -16,6 +17,7 @@ stops on an error, press **Try again**: it goes on from there. The details are i
 
 The same without the launcher:
 `powershell -ExecutionPolicy Bypass -File scripts\install_game.ps1 -GameDir <folder> -Firmware <PS3UPDAT.PUP> -InstallTools`
+(without `INSDIR`, add `-UpdateDir <folder>` or `-DownloadUpdate`)
 
 The rest of this page is the same thing by hand, for those who want to change the code.
 
@@ -74,7 +76,8 @@ warnings are harmless.)
 With [RPCS3](https://rpcs3.net/):
 
 1. install the PS3 firmware (`rpcs3.exe --installfw PS3UPDAT.PUP`);
-2. install the update: the six packages `DATA000.PKG` to `DATA005.PKG` of the disc's `INSDIR`. They give
+2. install the update: the six packages `DATA000.PKG` to `DATA005.PKG` of the disc's `INSDIR` (or the official ones, 1.01 to 1.06, in
+   that order). They give
    `dev_hdd0\game\BCES00484\USRDIR` with `EBOOT.BIN` and `ms3patchv0101.psarc` to `ms3patchv0106.psarc`;
 3. decrypt two files (`rpcs3.exe --decrypt <file>`) and put the results here:
 

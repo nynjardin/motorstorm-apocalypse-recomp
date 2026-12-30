@@ -65,7 +65,7 @@ Option g_opts[] = {
     { "PORT_SHARPEN",     { "auto", "off", "low", "medium", "high" }, true },     /* FSR RCAS */
     { "PORT_AA",          { "off", "fxaa", "smaa", "fsr" }, true },  /* smaa: toolkit #149, fsr: FSR temporal #155 */
     { "PORT_MOTION_BLUR", { "on", "off" }, true },      /* the title's motion blur (toolkit #154) */
-    { "PORT_FRAMEGEN",    { "off", "on" }, false },     /* AMD FSR frame generation (toolkit #127) */
+    { "PORT_FRAMEGEN",    { "off", "on", "xess" }, false },     /* on: AMD FSR frame generation (toolkit #127), xess: Intel's (#167) */
     { "PORT_ANISO",       { "0", "4", "8", "16" }, false },
     { "PORT_QUALITY",     { "game", "max", "min" }, false },
     { "PORT_FPS_COUNTER", { "off", "tl", "tr" }, true },
@@ -132,7 +132,8 @@ std::string as_entry(const Option& o, const char* env)
     if (n == "PORT_AA") return (!_stricmp(v.c_str(), "fxaa") || v == "1") ? "fxaa"
                              : (!_stricmp(v.c_str(), "smaa") || v == "2") ? "smaa"
                              : (!_stricmp(v.c_str(), "fsr") || !_stricmp(v.c_str(), "taa") || v == "3") ? "fsr" : "off";
-    if (n == "PORT_FRAMEGEN") return (v == "1" || !_stricmp(v.c_str(), "on")) ? "on" : "off";
+    if (n == "PORT_FRAMEGEN") return !_stricmp(v.c_str(), "xess") ? "xess"
+                                   : (v == "1" || !_stricmp(v.c_str(), "on") || !_stricmp(v.c_str(), "fsr")) ? "on" : "off";
     if (n == "PORT_MOTION_BLUR") return (v == "0" || !_stricmp(v.c_str(), "off")) ? "off" : "on";
     if (n == "PORT_ANISO") { const int a = atoi(v.c_str()); return a >= 12 ? "16" : a >= 6 ? "8" : a >= 2 ? "4" : "0"; }
     if (n == "PORT_QUALITY") return (v == "max" || v == "min") ? v : "game";

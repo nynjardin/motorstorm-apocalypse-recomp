@@ -16,3 +16,5 @@ rem if not defined PORT_BUILD_106 set "PORT_BUILD_106=D:\Recomp\build106"
 rem if not defined PORT_DATA_ROOT set "PORT_DATA_ROOT=D:\Recomp\data"
 rem AMD FidelityFX SDK 2.4.0, its signedbin folder (frame generation, FSR anti-aliasing; scripts\deploy_game.ps1).
 rem if not defined PORT_FFX_BIN set "PORT_FFX_BIN=D:\Recomp\fsr-sdk-2.4.0\Kits\FidelityFX\signedbin"
+rem Intel XeSS SDK 3.0.2, its bin folder (libxess_fg.dll, libxell.dll: the other frame generation).
+rem if not defined PORT_XESS_BIN set "PORT_XESS_BIN=D:\Recomp\xess-sdk-3.0.2\bin"

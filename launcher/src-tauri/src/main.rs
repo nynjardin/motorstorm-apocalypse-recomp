@@ -110,7 +110,8 @@ struct Settings {
     aniso: String,
     aa: String,
     ssaa: String,
-    /// AMD FSR frame generation (PORT_FRAMEGEN): "" = off, "on" (a frame made between two of the game's).
+    /// Frame generation (PORT_FRAMEGEN), a frame made between two of the game's: "" = off, "on" = AMD FSR,
+    /// "xess" = Intel XeSS.
     framegen: String,
     /// The game's motion blur (PORT_MOTION_BLUR): "" = on, as on the console; "off".
     motion_blur: String,
@@ -370,7 +371,7 @@ impl Settings {
         }
         if !["", "2", "4", "8", "16"].contains(&self.aniso.as_str())
             || !["", "fxaa", "smaa", "fsr"].contains(&self.aa.as_str())
-            || !["", "on"].contains(&self.framegen.as_str())
+            || !["", "on", "xess"].contains(&self.framegen.as_str())
             || !["", "off"].contains(&self.motion_blur.as_str())
             || !["", "100", "150", "200", "250", "300"].contains(&self.hdr.as_str())
             || !["", "0.5", "0.67", "0.75", "1.5", "2"].contains(&self.ssaa.as_str())
@@ -643,6 +644,8 @@ struct LauncherState {
     /// The version the game was made from ("" = before 0.8.6), and whether a newer one changed the game since.
     game_version: String,
     game_old: bool,
+    /// The copy of the disc lacks update packages (PS3_GAME\INSDIR): the installation offers other ways to get them.
+    update_missing: bool,
     /// The size of the screen the launcher is on, "<w>x<h>" in real pixels ("" when unknown): offered
     /// in the list of picture resolutions.
     screen: String,
@@ -828,6 +831,7 @@ fn state(window: tauri::WebviewWindow, launcher: State<Launcher>) -> LauncherSta
     LauncherState {
         game_old: launcher.folder.join(GAME_EXE).exists() && version_numbers(&game_version) < version_numbers(GAME_SINCE),
         game_version,
+        update_missing: !(0..6).all(|n| launcher.folder.join("PS3_GAME").join("INSDIR").join(format!("DATA00{n}.PKG")).exists()),
         playable: checks.iter().all(|c| c.ok || !c.needed),
         checks,
         folder: launcher.folder.display().to_string(),
@@ -1080,7 +1084,7 @@ fn install_state(launcher: State<Launcher>) -> InstallState {
     launcher.install.lock().unwrap().state.clone()
 }
 
-/// A file or folder chosen by the player: "firmware" (PS3UPDAT.PUP) or "folder" (where the build goes).
+/// A file or folder chosen by the player: "firmware" (PS3UPDAT.PUP) or "folder" (where the build goes, the update packages).
 #[tauri::command]
 async fn install_pick(what: String) -> Option<String> {
     let picked = if what == "firmware" {
@@ -1093,7 +1097,15 @@ async fn install_pick(what: String) -> Option<String> {
 
 /// Starts the installation in this folder. Each change of its state is an "install" event.
 #[tauri::command]
-fn install_start(app: tauri::AppHandle, launcher: State<Launcher>, firmware: String, work: String, tools: bool) -> Result<(), String> {
+fn install_start(
+    app: tauri::AppHandle,
+    launcher: State<Launcher>,
+    firmware: String,
+    work: String,
+    updates: String,
+    download: bool,
+    tools: bool,
+) -> Result<(), String> {
     use std::io::BufRead;
     if !launcher.games.lock().unwrap().is_empty() {
         return Err(tr(launcher.settings.lock().unwrap().fr(), "Close the game first.", "Fermez d'abord le jeu.").into());
@@ -1115,13 +1127,16 @@ fn install_start(app: tauri::AppHandle, launcher: State<Launcher>, firmware: Str
     let mut command = Command::new("powershell.exe");
     command.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script);
     command.arg("-GameDir").arg(&launcher.folder).args(["-Version", VERSION]);
-    for (name, value) in [("-Firmware", &firmware), ("-WorkDir", &work)] {
+    for (name, value) in [("-Firmware", &firmware), ("-WorkDir", &work), ("-UpdateDir", &updates)] {
         if !value.trim().is_empty() {
             command.arg(name).arg(value.trim());
         }
     }
     if tools {
         command.arg("-InstallTools");
+    }
+    if download {
+        command.arg("-DownloadUpdate");
     }
     // LAUNCHER_INSTALL_SOURCE=<zip>: the sources of a version that is not published yet (tests).
     if let Ok(source) = std::env::var("LAUNCHER_INSTALL_SOURCE") {

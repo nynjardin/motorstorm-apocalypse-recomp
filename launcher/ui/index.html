@@ -221,8 +221,9 @@
             <select id="framegen">
               <option value="" data-i18n="framegen_off">Off</option>
               <option value="on" data-i18n="framegen_on">AMD FSR (twice the pictures shown)</option>
+              <option value="xess" data-i18n="framegen_xess">Intel XeSS (twice the pictures shown)</option>
             </select>
-            <small data-i18n="framegen_help">AMD FidelityFX frame generation: one picture is made between two of the game’s, so 30 frames per second are shown as 60 (smoother motion; the game itself still runs at its own pace). Works on any recent graphics card. It adds a little delay to the controls (about one frame) and can leave small trails around fast objects.</small>
+            <small data-i18n="framegen_help">One picture is made between two of the game’s, so 30 frames per second are shown as 60 (smoother motion; the game itself still runs at its own pace). AMD FSR works on any recent graphics card. Intel XeSS works on most cards too, not only Intel’s (GeForce GTX 10 series, Radeon RX 5000 series and later): try it if AMD’s leaves trails or shaking around the vehicles. Both add a little delay to the controls (about one frame).</small>
           </label>
           <label class="field">
             <span data-i18n="ssaa">Render scale</span>
@@ -281,6 +282,14 @@
               <div class="pick"><input type="text" id="install-firmware" spellcheck="false"><button class="ghost" id="install-firmware-pick" data-i18n="install_choose">Choose…</button></div>
               <small><span data-i18n="install_firmware_help">Free on PlayStation's website.</span> <a href="#" data-open="firmware" data-i18n="install_firmware_link">Open the page</a></small>
             </label>
+            <div id="install-update-part" hidden>
+              <label class="field">
+                <span data-i18n="install_updates">Folder of the game's update packages (optional)</span>
+                <div class="pick"><input type="text" id="install-updates" spellcheck="false"><button class="ghost" id="install-updates-pick" data-i18n="install_choose">Choose…</button></div>
+                <small data-i18n="install_updates_help">This copy of the disc lacks the 1.06 update (PS3_GAME\INSDIR, DATA000.PKG to DATA005.PKG). If you have its six packages, 1.01 to 1.06, choose their folder: their names do not matter.</small>
+              </label>
+              <label class="check"><input type="checkbox" id="install-updates-download" checked> <span data-i18n="install_updates_download">Download the packages that are missing from PlayStation's update server, as a PS3 does (685 MB at most)</span></label>
+            </div>
             <label class="field">
               <span data-i18n="install_work">Work folder</span>
               <div class="pick"><input type="text" id="install-work" spellcheck="false"><button class="ghost" id="install-work-pick" data-i18n="install_choose">Choose…</button></div>

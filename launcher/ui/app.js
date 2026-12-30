@@ -38,6 +38,9 @@ const TEXT = {
     install_firmware_help: "Free on PlayStation's website.",
     install_firmware_link: "Open the page",
     install_choose: "Choose…",
+    install_updates: "Folder of the game's update packages (optional)",
+    install_updates_help: "This copy of the disc lacks the 1.06 update (PS3_GAME\\INSDIR, DATA000.PKG to DATA005.PKG). If you have its six packages, 1.01 to 1.06, choose their folder: their names do not matter.",
+    install_updates_download: "Download the packages that are missing from PlayStation's update server, as a PS3 does (685 MB at most)",
     install_work: "Work folder",
     install_work_help: "Tools, sources and build: about 5 GB. Short, without spaces or accents. Left empty: MotorStormBuild, at the root of this drive. It can be deleted afterwards.",
     install_work_caution: "The game is in this folder: do NOT delete it afterwards. An empty folder is safer.",
@@ -57,7 +60,8 @@ const TEXT = {
       nogame: "The game is not here: put Launcher.exe in the folder that holds PS3_GAME.",
       region: "This is not the European version (BCES00484): the port only works with that one.",
       workdir: "This work folder does not suit: choose a short one, without spaces or accents.",
-      noupdate: "The 1.06 update is missing from the game folder (PS3_GAME\\INSDIR, DATA000.PKG to DATA005.PKG): the copy of the disc is not complete.",
+      noupdate: "Update packages of the game are missing: tick their download above, or choose the folder that holds them. Missing:",
+      badupdate: "This update package is damaged: tick the download, or replace it.",
       nofirmware: "Choose the firmware file, PS3UPDAT.PUP.",
       badfirmware: "This file is not a PS3 firmware.",
       memory: "This PC does not have enough memory to build the game (8 GB at least).",
@@ -188,7 +192,8 @@ const TEXT = {
     framegen: "Frame generation",
     framegen_off: "Off",
     framegen_on: "AMD FSR (twice the pictures shown)",
-    framegen_help: "AMD FidelityFX frame generation: one picture is made between two of the game’s, so 30 frames per second are shown as 60 (smoother motion; the game itself still runs at its own pace). Works on any recent graphics card. It adds a little delay to the controls (about one frame) and can leave small trails around fast objects.",
+    framegen_xess: "Intel XeSS (twice the pictures shown)",
+    framegen_help: "One picture is made between two of the game’s, so 30 frames per second are shown as 60 (smoother motion; the game itself still runs at its own pace). AMD FSR works on any recent graphics card. Intel XeSS works on most cards too, not only Intel’s (GeForce GTX 10 series, Radeon RX 5000 series and later): try it if AMD’s leaves trails or shaking around the vehicles. Both add a little delay to the controls (about one frame).",
     aa_help: "Smooths the staircase edges of the 3D scene; the menus and the race display are not touched. SMAA keeps the textures sharp, FXAA softens the whole picture a little. Light for the graphics card. For the finest lines (cables, foliage) add a render scale of 1.5 ×.",
     ssaa: "Render scale",
     ssaa_05: "0.5 × + AMD FSR (a quarter of the pixels)",
@@ -262,6 +267,9 @@ const TEXT = {
     install_firmware_help: "Gratuit sur le site de PlayStation.",
     install_firmware_link: "Ouvrir la page",
     install_choose: "Choisir…",
+    install_updates: "Dossier des paquets de mise à jour du jeu (facultatif)",
+    install_updates_help: "Il manque la mise à jour 1.06 dans cette copie du disque (PS3_GAME\\INSDIR, DATA000.PKG à DATA005.PKG). Si vous avez ses six paquets, 1.01 à 1.06, choisissez leur dossier : leurs noms n'ont pas d'importance.",
+    install_updates_download: "Télécharger les paquets qui manquent sur le serveur de mises à jour de PlayStation, comme le fait une PS3 (685 Mo au plus)",
     install_work: "Dossier de travail",
     install_work_help: "Outils, sources et compilation : environ 5 Go. Court, sans espace ni accent. Vide : MotorStormBuild, à la racine de ce disque. Il peut être supprimé ensuite.",
     install_work_caution: "Le jeu est dans ce dossier : ne le supprimez PAS ensuite. Un dossier vide est plus sûr.",
@@ -281,7 +289,8 @@ const TEXT = {
       nogame: "Le jeu n'est pas ici : posez Launcher.exe dans le dossier qui contient PS3_GAME.",
       region: "Ce n'est pas la version européenne (BCES00484) : le portage ne marche qu'avec celle-là.",
       workdir: "Ce dossier de travail ne convient pas : choisissez-en un court, sans espace ni accent.",
-      noupdate: "La mise à jour 1.06 manque dans le dossier du jeu (PS3_GAME\\INSDIR, DATA000.PKG à DATA005.PKG) : la copie du disque est incomplète.",
+      noupdate: "Il manque des paquets de mise à jour du jeu : cochez leur téléchargement ci-dessus, ou choisissez le dossier où ils sont. Manquants :",
+      badupdate: "Ce paquet de mise à jour est abîmé : cochez le téléchargement, ou remplacez-le.",
       nofirmware: "Choisissez le fichier du firmware, PS3UPDAT.PUP.",
       badfirmware: "Ce fichier n'est pas un firmware de PS3.",
       memory: "Ce PC n'a pas assez de mémoire pour compiler le jeu (8 Go au moins).",
@@ -412,7 +421,8 @@ const TEXT = {
     framegen: "Génération d’images",
     framegen_off: "Non",
     framegen_on: "AMD FSR (deux fois plus d’images affichées)",
-    framegen_help: "Génération d’images AMD FidelityFX : une image est fabriquée entre deux images du jeu, donc 30 images par seconde sont affichées comme 60 (mouvement plus fluide ; le jeu lui-même garde son rythme). Fonctionne sur toute carte graphique récente. Ajoute un petit délai aux commandes (environ une image) et peut laisser de légères traînées autour des objets rapides.",
+    framegen_xess: "Intel XeSS (deux fois plus d’images affichées)",
+    framegen_help: "Une image est fabriquée entre deux images du jeu, donc 30 images par seconde sont affichées comme 60 (mouvement plus fluide ; le jeu lui-même garde son rythme). AMD FSR fonctionne sur toute carte graphique récente. Intel XeSS fonctionne aussi sur la plupart des cartes, pas seulement celles d’Intel (GeForce GTX série 10, Radeon RX série 5000 et suivantes) : essayez-le si celle d’AMD laisse des traînées ou des tremblements autour des véhicules. Les deux ajoutent un petit délai aux commandes (environ une image).",
     aa_help: "Adoucit les contours en escalier de la scène 3D ; les menus et l'affichage de course ne sont pas touchés. Le SMAA garde les textures nettes, le FXAA adoucit un peu toute l'image. Léger pour la carte graphique. Pour les traits les plus fins (câbles, feuillages), ajouter une échelle de rendu de 1,5 ×.",
     ssaa: "Échelle de rendu",
     ssaa_05: "0,5 × + AMD FSR (un quart des pixels)",
@@ -640,6 +650,7 @@ let install = { running: false, step: 0, error: "", done: false };
 // The work folder may be deleted once the game runs, unless the game's folder is it, or is inside it.
 let gameFolder = "";
 let gameOld = false, gameVersion = "";
+let updateMissing = false;   // PS3_GAME\INSDIR without its six packages
 function showWorkCaution() {
   const plain = (p) => {
     const parts = [];
@@ -657,6 +668,7 @@ function showInstall() {
   const busy = install.running;
   $("install-card").querySelector("h2").textContent = t(playable ? "install_title_again" : "install_title");
   $("install-form").hidden = busy;
+  $("install-update-part").hidden = !updateMissing;
   $("install-progress").hidden = !busy;
   $("install-stop").hidden = !busy;
   $("install-start").hidden = busy;
@@ -684,17 +696,18 @@ listen("install", async (event) => {
 });
 $("install-start").addEventListener("click", async () => {
   const firmware = $("install-firmware").value, work = $("install-work").value;
-  try { localStorage.setItem("install", JSON.stringify({ firmware, work })); } catch {}
+  const updates = $("install-updates").value, download = $("install-updates-download").checked;
+  try { localStorage.setItem("install", JSON.stringify({ firmware, work, updates, download })); } catch {}
   install = { running: true, step: 1, count: 7, key: "check", percent: 0, error: "", done: false };
   showInstall();
-  try { await invoke("install_start", { firmware, work, tools: $("install-tools").checked }); }
+  try { await invoke("install_start", { firmware, work, updates: updateMissing ? updates : "", download: updateMissing && download, tools: $("install-tools").checked }); }
   catch (e) { install = { running: false, error: "", done: false }; showInstall(); message(String(e), true); }
 });
 $("install-stop").addEventListener("click", () => invoke("install_stop"));
-for (const what of ["firmware", "work"])
+for (const what of ["firmware", "updates", "work"])
   $(`install-${what}-pick`).addEventListener("click", async (e) => {
     e.preventDefault();
-    const path = await invoke("install_pick", { what: what === "work" ? "folder" : what });
+    const path = await invoke("install_pick", { what: what === "firmware" ? what : "folder" });
     if (path) $(`install-${what}`).value = path;
     showWorkCaution();
   });
@@ -702,6 +715,8 @@ try {
   const kept = JSON.parse(localStorage.getItem("install") || "{}");
   $("install-firmware").value = kept.firmware || "";
   $("install-work").value = kept.work || "";
+  $("install-updates").value = kept.updates || "";
+  $("install-updates-download").checked = kept.download !== false;
 } catch {}
 
 // --- Dev settings ---
@@ -1195,6 +1210,7 @@ async function refresh() {
   showUpdate();
   gameOld = s.game_old;
   gameVersion = s.game_version;
+  updateMissing = s.update_missing;
   showGameOld();
   $("folder").textContent = s.folder;
   gameFolder = s.folder;

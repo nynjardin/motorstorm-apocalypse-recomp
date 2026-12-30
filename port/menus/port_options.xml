@@ -72,10 +72,11 @@
 				</List>
 			</Panel>
 			<Panel y="234px" height="46px">
-				<Text macro="label" string="FSR FRAME GENERATION *" item_state="$FE/Screens/PortVideo/items/PortFg/item_state" selection_animation="MenuSelectionFlash" />
+				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','IMAGES GÉNÉRÉES *','FRAME GENERATION *')" item_state="$FE/Screens/PortVideo/items/PortFg/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortFg">
 					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_FRAMEGEN=off" />
-					<Entry lams="Generic::Toggles::On" value="port:set:PORT_FRAMEGEN=on" />
+					<Entry string="AMD FSR" value="port:set:PORT_FRAMEGEN=on" />
+					<Entry string="INTEL XESS" value="port:set:PORT_FRAMEGEN=xess" />
 				</List>
 			</Panel>
 			<Panel y="273px" height="46px">

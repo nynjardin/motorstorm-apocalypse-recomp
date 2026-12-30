@@ -758,9 +758,12 @@ static DWORD WINAPI frame_clock(LPVOID)
     /* PORT_FRAMEGEN=on|1: AMD FSR frame generation (toolkit patch #127): one frame made between two of the
      * title's, from depth and camera motion; the vehicles (stencil 0 in the scene) get no motion. Read at the
      * start only (the swap chain is AMD's). Needs amd_fidelityfx_loader_dx12.dll and
-     * amd_fidelityfx_framegeneration_dx12.dll in recomp\ or beside the exe, else it stays off. */
-    if (const char* e = getenv("PORT_FRAMEGEN"); e && (!strcmp(e, "1") || !_stricmp(e, "on")) && !getenv("RSX_FRAMEGEN")) {
-        _putenv_s("RSX_FRAMEGEN", "1");
+     * amd_fidelityfx_framegeneration_dx12.dll in recomp\ or beside the exe, else it stays off.
+     * PORT_FRAMEGEN=xess: Intel's XeSS Frame Generation instead, from the same inputs (toolkit patch #167): any
+     * card with Shader Model 6.4 (GeForce GTX 10, Radeon RX 5000 and later). Needs libxess_fg.dll and libxell.dll
+     * in the same places. */
+    if (const char* e = getenv("PORT_FRAMEGEN"); e && (!strcmp(e, "1") || !_stricmp(e, "on") || !_stricmp(e, "fsr") || !_stricmp(e, "xess")) && !getenv("RSX_FRAMEGEN")) {
+        _putenv_s("RSX_FRAMEGEN", !_stricmp(e, "xess") ? "xess" : "1");
         if (!getenv("RSX_FRAMEGEN_STENCIL")) _putenv_s("RSX_FRAMEGEN_STENCIL", "ff:0");
     }
     /* The finer sun-shadow atlas (toolkit patch #128: x2 at 1080p, x4 at 5120x1440, ~1 FPS) belongs to

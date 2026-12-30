@@ -108,6 +108,12 @@ $ffxbin = if ($loc.PORT_FFX_BIN) { $loc.PORT_FFX_BIN } else { Join-Path $loc.MS_
 foreach ($dll in 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll', 'amd_fidelityfx_upscaler_dx12.dll') {
     Put (Join-Path $ffxbin $dll) (Join-Path $GameDir $dll)
 }
+# Intel's XeSS Frame Generation and its latency module (PORT_FRAMEGEN=xess, toolkit patch #167): the XeSS SDK's signed
+# binaries, unchanged (Intel Simplified Software License, reproduced in THIRD_PARTY_NOTICES.md; never in Git).
+$xessbin = if ($loc.PORT_XESS_BIN) { $loc.PORT_XESS_BIN } else { Join-Path $loc.MS_BASE 'xess-sdk-3.0.2\bin' }
+foreach ($dll in 'libxess_fg.dll', 'libxell.dll') {
+    Put (Join-Path $xessbin $dll) (Join-Path $GameDir $dll)
+}
 Put $elf106 (Join-Path $data 'EBOOT.elf')
 Put $patches106 (Join-Path $data 'psarc_patches.bin')
 # The same list with a distance-quality profile (launcher: "Distance quality", PORT_QUALITY=max | min;
