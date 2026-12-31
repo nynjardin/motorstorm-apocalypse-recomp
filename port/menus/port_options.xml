@@ -75,8 +75,8 @@
 				<Text macro="label" string="$IfString(Language/CurrentLanguage=='French','IMAGES GÉNÉRÉES *','FRAME GENERATION *')" item_state="$FE/Screens/PortVideo/items/PortFg/item_state" selection_animation="MenuSelectionFlash" />
 				<List macro="selectable" name="PortFg">
 					<Entry lams="Generic::Toggles::Off" value="port:set:PORT_FRAMEGEN=off" />
-					<Entry string="AMD FSR" value="port:set:PORT_FRAMEGEN=on" />
 					<Entry string="INTEL XESS" value="port:set:PORT_FRAMEGEN=xess" />
+					<Entry string="AMD FSR" value="port:set:PORT_FRAMEGEN=on" />
 				</List>
 			</Panel>
 			<Panel y="273px" height="46px">

@@ -25,9 +25,9 @@ the game and the firmware of your own console to use it.
 - **PlayStation, Switch and DirectInput controllers**, without DS4Windows or Steam Input.
 - **Picture**: AMD FSR 3.1 temporal anti-aliasing, SMAA, the game's own motion blur, sharp grass and
   distant ground, cleaner vehicles with frame generation.
-- **Intel XeSS frame generation**, beside AMD's, on most graphics cards (not only Intel's): try it if AMD's leaves trails
-  or shaking around the vehicles.
-- **A copy of the disc without `PS3_GAME\INSDIR`** can be installed: the launcher takes the game's official update packages from a
+- **Intel XeSS frame generation** (0.8.6), the recommended choice beside AMD's: the vehicles stay cleaner, above all during boost.
+  It works on most graphics cards, not only Intel's.
+- **A copy of the disc without `PS3_GAME\INSDIR`** can be installed (0.8.6): the launcher takes the game's official update packages from a
   folder, whatever their names, or downloads them from PlayStation's update server.
 - **Frame rate**: 30, 60, 144 or unlimited.
 - **The Alt key** no longer freezes the picture when the game runs in a window.
@@ -41,7 +41,9 @@ These are in the current sources, but not proven yet. If you try one, please say
 | Feature | Tried so far | Not tried yet |
 |---|---|---|
 | Steering wheels, force feedback | a simulated wheel and simulated motors | any real wheel, separate pedals, split screen with a wheel |
-| Installation by the launcher | one PC, which already had Microsoft's build tools | installing those tools, decrypting the two files inside the installer, another PC |
+| Installation by the launcher | this PC, and two players' PCs | installing Microsoft's build tools on a PC that has none |
+| Installing a disc copy without `INSDIR` | the packages found in a folder or downloaded, checked, installed by RPCS3 | on another PC |
+| HDR (off by default) | the HDR10 output runs without errors | its picture has not been judged on an HDR screen |
 | PlayStation, Switch and DirectInput controllers | the Xbox controller only | a real controller of these types |
 | Split screen | two players, one of them a scripted controller | a real second controller, three and four players |
 
@@ -57,7 +59,7 @@ The game then sees a Logitech G27, and your wheel's axes and buttons are passed 
 Reports go to [issue 3](https://github.com/nynjardin/motorstorm-apocalypse-recomp/issues/3): the
 wheel's model, what was wrong, and the `[wheel]` lines of `Save\run.log`.
 
-## Status (23 December 2026)
+## Status (31 December 2026)
 
 The game is playable from start to finish: menus, every race of the 1.06 update, photo mode,
 multiplayer on a local network.
@@ -92,7 +94,7 @@ multiplayer on a local network.
   "Everything at maximum" distance profile that draws much farther than the console.
 - **Anti-aliasing and AMD FidelityFX**: FXAA, SMAA 1x, AMD FSR 3.1 temporal anti-aliasing,
   supersampling, AMD FSR 1.0 render scale with sharpening.
-- **Frame generation**: AMD FSR, or Intel XeSS (one frame made between two of the game's; vehicles take their motion from the
+- **Frame generation**: Intel XeSS (recommended) or AMD FSR (one frame made between two of the game's; vehicles take their motion from the
   game's own velocity buffer). Intel's works on other makers' cards too: GeForce GTX 10 series, Radeon RX 5000 series and later.
 - **A PC GRAPHICS screen in the game's own Options menu** (resolution, display, anti-aliasing,
   filtering, distance quality, motion blur, frame generation, FPS counter, button pictograms
